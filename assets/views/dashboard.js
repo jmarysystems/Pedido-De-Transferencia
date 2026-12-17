@@ -1,6 +1,6 @@
 // Dashboard dos pedidos de transferência.
-import { rpc } from '../api.js?v=20261217c';
-import * as ui from '../ui.js?v=20261217c';
+import { sb, listar } from '../api.js?v=20261217d';
+import * as ui from '../ui.js?v=20261217d';
 
 const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -12,8 +12,44 @@ function barra(valor, maximo) {
 export async function render(raiz, ctx) {
   ctx.setTitulo('Dashboard');
 
-  const d = await rpc('pedido_dashboard');
-  const { totais, por_estabelecimento: est, por_fornecedor: forn, por_categoria: cat } = d;
+  const pedidos = await listar('transferencias_geradas', {
+    select: '*, fornecedores(codigo_fornecedor, razao_social, nome_fantasia), arm_lojas(nome), transferencia_itens(sku, valor_total)',
+  });
+  const recebido = (p) => p.recebido === true || p.recebimento === 'total' || p.status === 'recebido';
+  const agrupar = (chave) => {
+    const mapa = new Map();
+    for (const p of pedidos) {
+      const nome = chave(p) || 'Sem estabelecimento';
+      const g = mapa.get(nome) || { nome, pedidos: 0, recebidos: 0, valor: 0 };
+      g.pedidos += 1; if (recebido(p)) g.recebidos += 1; g.valor += Number(p.valor_total || 0);
+      mapa.set(nome, g);
+    }
+    return [...mapa.values()].map((g) => ({ ...g, percentual: g.pedidos ? (g.recebidos / g.pedidos) * 100 : 0 }))
+      .sort((a, b) => b.pedidos - a.pedidos);
+  };
+  const est = agrupar((p) => p.arm_lojas && p.arm_lojas.nome);
+  const forn = agrupar((p) => p.fornecedores && (p.fornecedores.razao_social || p.fornecedores.nome_fantasia));
+  const skus = [...new Set(pedidos.flatMap((p) => (p.transferencia_itens || []).map((i) => String(i.sku))))];
+  const catPorSku = new Map();
+  for (let i = 0; i < skus.length; i += 100) {
+    const { data } = await sb.from('produtos').select('sku, arm_categorias(descricao)').in('sku', skus.slice(i, i + 100));
+    for (const pr of data || []) catPorSku.set(String(pr.sku), (pr.arm_categorias && pr.arm_categorias.descricao) || 'Sem categoria');
+  }
+  const catMapa = new Map();
+  for (const p of pedidos) for (const item of p.transferencia_itens || []) {
+    const nome = catPorSku.get(String(item.sku)) || 'Sem categoria';
+    const g = catMapa.get(nome) || { nome, pedidosSet: new Set(), itens: 0, valor: 0 };
+    g.pedidosSet.add(p.id); g.itens += 1; g.valor += Number(item.valor_total || 0);
+    catMapa.set(nome, g);
+  }
+  const cat = [...catMapa.values()].map((g) => ({ nome: g.nome, pedidos: g.pedidosSet.size, itens: g.itens, valor: g.valor }))
+    .sort((a, b) => b.itens - a.itens);
+  const totais = {
+    pedidos: pedidos.length,
+    recebidos: pedidos.filter(recebido).length,
+    valor: pedidos.reduce((soma, p) => soma + Number(p.valor_total || 0), 0),
+  };
+  totais.percentual = totais.pedidos ? (totais.recebidos / totais.pedidos) * 100 : 0;
 
   const maxEst = Math.max(...est.map((x) => x.pedidos), 1);
   const maxForn = Math.max(...forn.map((x) => x.pedidos), 1);

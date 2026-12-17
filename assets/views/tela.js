@@ -1,6 +1,6 @@
 // Pedidos de transferência: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261217c';
-import * as ui from '../ui.js?v=20261217c';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261217d';
+import * as ui from '../ui.js?v=20261217d';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
