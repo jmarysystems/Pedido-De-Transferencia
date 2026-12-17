@@ -1,6 +1,6 @@
 // Pedidos de transferência: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261217b';
-import * as ui from '../ui.js?v=20261217b';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261217c';
+import * as ui from '../ui.js?v=20261217c';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -58,7 +58,7 @@ export async function render(raiz, ctx) {
       <p class="sub">Abra os itens, registre o recebimento e a nota fiscal, edite, exclua ou imprima o pedido.</p>
       <div class="grade grade-2">
         <label class="campo"><span>Número do Pedido</span>
-          <input type="search" id="busca-numero" placeholder="Ex.: PED-2026-00008" autocomplete="off"></label>
+          <input type="search" id="busca-numero" placeholder="Ex.: TRA-2026-00001" autocomplete="off"></label>
         <label class="campo"><span>Código Auxiliar</span>
           <input type="search" id="busca-codigo-auxiliar" placeholder="Número do pedido no CISSPoder" autocomplete="off"></label>
         <label class="campo"><span>Código do fornecedor (CNPJ/CPF ou código)</span>
@@ -401,7 +401,7 @@ export async function render(raiz, ctx) {
       const n = Number(String(p.numero || '').split('-').pop()) || 0;
       return Math.max(m, n);
     }, 0);
-    const numeroSugerido = `PED-${ano}-${String(maior + 1).padStart(5, '0')}`;
+    const numeroSugerido = `TRA-${ano}-${String(maior + 1).padStart(5, '0')}`;
     const hoje = new Date().toISOString().slice(0, 10);
     const itens = pedidoEditar ? (pedidoEditar.transferencia_itens || []).map((i) => ({ ...i })) : [];
 
