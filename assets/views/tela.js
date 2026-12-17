@@ -1,6 +1,6 @@
 // Pedidos de transferência: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261217a';
-import * as ui from '../ui.js?v=20261217a';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261217b';
+import * as ui from '../ui.js?v=20261217b';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -37,8 +37,8 @@ export async function render(raiz, ctx) {
   const podeEditar = ctx.pode('pedido', 'editar');
   const podeExcluir = ctx.pode('pedido', 'excluir');
 
-  const pedidos = await listar('pedidos_gerados', {
-    select: '*, fornecedores(codigo_fornecedor, razao_social, nome_fantasia, cnpj_cpf), pedido_itens(*)',
+  const pedidos = await listar('transferencias_geradas', {
+    select: '*, fornecedores(codigo_fornecedor, razao_social, nome_fantasia, cnpj_cpf), transferencia_itens(*)',
     ordem: 'numero',
     asc: false,
   });
@@ -117,7 +117,7 @@ export async function render(raiz, ctx) {
   }
 
   function cartao(p) {
-    const itens = p.pedido_itens || [];
+    const itens = p.transferencia_itens || [];
     const codigoFornecedor = p.fornecedores?.codigo_fornecedor;
     const fornecedor = codigoFornecedor
       ? `${codigoFornecedor} - ${p.fornecedores?.razao_social || '—'}`
@@ -209,7 +209,7 @@ export async function render(raiz, ctx) {
 
   // ------------------------------------------------------------- editar
   function modalEditar(p) {
-    const itens = (p.pedido_itens || []).map((i) => ({ ...i }));
+    const itens = (p.transferencia_itens || []).map((i) => ({ ...i }));
     const removidos = [];
 
     const { fechar, corpo } = ui.modal({
@@ -347,7 +347,7 @@ export async function render(raiz, ctx) {
       botao.textContent = 'Salvando…';
 
       try {
-        await atualizar('pedidos_gerados', p.id, {
+        await atualizar('transferencias_geradas', p.id, {
           numero: d.numero,
           status: d.status,
           data_pedido: d.data_pedido || null,
@@ -359,7 +359,7 @@ export async function render(raiz, ctx) {
         });
 
         for (const id of removidos) {
-          await sb.from('pedido_itens').delete().eq('id', id);
+          await sb.from('transferencia_itens').delete().eq('id', id);
         }
 
         for (const i of itens) {
@@ -378,8 +378,8 @@ export async function render(raiz, ctx) {
             valor_de_custo_nf: i.valor_de_custo_nf === null || i.valor_de_custo_nf === ''
               ? null : Number(i.valor_de_custo_nf),
           };
-          if (i.id) await sb.from('pedido_itens').update(dados).eq('id', i.id);
-          else await sb.from('pedido_itens').insert({ ...dados, pedido_id: p.id });
+          if (i.id) await sb.from('transferencia_itens').update(dados).eq('id', i.id);
+          else await sb.from('transferencia_itens').insert({ ...dados, pedido_id: p.id });
         }
 
         fechar();
@@ -403,7 +403,7 @@ export async function render(raiz, ctx) {
     }, 0);
     const numeroSugerido = `PED-${ano}-${String(maior + 1).padStart(5, '0')}`;
     const hoje = new Date().toISOString().slice(0, 10);
-    const itens = pedidoEditar ? (pedidoEditar.pedido_itens || []).map((i) => ({ ...i })) : [];
+    const itens = pedidoEditar ? (pedidoEditar.transferencia_itens || []).map((i) => ({ ...i })) : [];
 
     const painel = raiz.querySelector('#painel-novo');
     const abaNovo = raiz.querySelector('#aba-novo');
@@ -865,12 +865,12 @@ export async function render(raiz, ctx) {
         };
         let pedido;
         if (pedidoEditar) {
-          pedido = await atualizar('pedidos_gerados', pedidoEditar.id, dadosPedido);
-          await sb.from('pedido_itens').delete().eq('pedido_id', pedido.id);
+          pedido = await atualizar('transferencias_geradas', pedidoEditar.id, dadosPedido);
+          await sb.from('transferencia_itens').delete().eq('pedido_id', pedido.id);
         } else {
-          pedido = await criar('pedidos_gerados', dadosPedido);
+          pedido = await criar('transferencias_geradas', dadosPedido);
         }
-        const { error } = await sb.from('pedido_itens').insert(validos.map((i) => ({
+        const { error } = await sb.from('transferencia_itens').insert(validos.map((i) => ({
           pedido_id: pedido.id,
           sku: i.sku || null,
           descricao: i.descricao,
@@ -903,7 +903,7 @@ export async function render(raiz, ctx) {
     if (!selecionado) return;
     if (!window.confirm(`Excluir o pedido ${selecionado.numero}? Os itens também serão removidos.`)) return;
     try {
-      await excluir('pedidos_gerados', selecionado.id);
+      await excluir('transferencias_geradas', selecionado.id);
       ui.toast('Pedido excluído.');
       selecionado = null;
       ctx.recarregar();
@@ -917,7 +917,7 @@ export async function render(raiz, ctx) {
 
   // ------------------------------------------------------------- modais
   function modalItens(p) {
-    const itens = p.pedido_itens || [];
+    const itens = p.transferencia_itens || [];
     ui.modal({
       titulo: `Itens — ${p.numero}`,
       largura: '760px',
@@ -959,7 +959,7 @@ export async function render(raiz, ctx) {
       const recebimento = corpo.querySelector('[name="recebimento"]').value;
       const nota = corpo.querySelector('[name="nota_fiscal"]').value.trim();
       try {
-        await atualizar('pedidos_gerados', p.id, {
+        await atualizar('transferencias_geradas', p.id, {
           recebimento,
           nota_fiscal: nota || null,
           nota_fiscal_em: nota ? new Date().toISOString() : null,
@@ -974,7 +974,7 @@ export async function render(raiz, ctx) {
   async function imprimir(p) {
     try {
       ui.toast('Gerando o HTML do pedido…');
-      const itens = p.pedido_itens || [];
+      const itens = p.transferencia_itens || [];
       const { data: prods } = await sb.from('produtos').select('sku, ean')
         .in('sku', itens.map((i) => i.sku).filter(Boolean));
       const eanPorSku = new Map((prods || []).map((x) => [String(x.sku), x.ean]));
