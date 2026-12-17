@@ -1,6 +1,6 @@
 // Dashboard dos pedidos de transferência.
-import { rpc } from '../api.js?v=20261217b';
-import * as ui from '../ui.js?v=20261217b';
+import { rpc } from '../api.js?v=20261217c';
+import * as ui from '../ui.js?v=20261217c';
 
 const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
