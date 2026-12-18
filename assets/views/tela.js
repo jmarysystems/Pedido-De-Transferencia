@@ -1,6 +1,6 @@
 // Pedidos de transferência: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261218a';
-import * as ui from '../ui.js?v=20261218a';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261218b';
+import * as ui from '../ui.js?v=20261218b';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -153,6 +153,8 @@ export async function render(raiz, ctx) {
             </div>
           </div>
           <div class="linha-acoes">
+            ${podeEditar ? `<button type="button" class="botao-pequeno" data-editar="${ui.esc(p.id)}">Editar</button>` : ''}
+            ${podeExcluir ? `<button type="button" class="botao-pequeno botao-perigo" data-excluir="${ui.esc(p.id)}">Excluir</button>` : ''}
             <button type="button" class="botao-pequeno" data-itens="${ui.esc(p.id)}">Abrir</button>
             ${podeEditar ? `<button type="button" class="botao-pequeno" data-receber="${ui.esc(p.id)}">Recebimento / NF</button>` : ''}
             <button type="button" class="botao-pequeno" data-imprimir="${ui.esc(p.id)}">Imprimir</button>
@@ -190,6 +192,12 @@ export async function render(raiz, ctx) {
         selecionado = pedidos.find((p) => p.id === r.dataset.sel) || null;
         desenhar();
       });
+    }
+    for (const b of lista.querySelectorAll('[data-editar]')) {
+      b.addEventListener('click', () => modalNovo(pedidos.find((p) => p.id === b.dataset.editar)));
+    }
+    for (const b of lista.querySelectorAll('[data-excluir]')) {
+      b.addEventListener('click', () => excluirPedido(pedidos.find((p) => p.id === b.dataset.excluir)));
     }
     for (const b of lista.querySelectorAll('[data-itens]')) {
       b.addEventListener('click', () => modalNovo(pedidos.find((p) => p.id === b.dataset.itens)));
@@ -771,16 +779,18 @@ export async function render(raiz, ctx) {
     if (selecionado) modalNovo(selecionado);
   });
 
-  raiz.querySelector('#excluir')?.addEventListener('click', async () => {
-    if (!selecionado) return;
-    if (!window.confirm(`Excluir o pedido ${selecionado.numero}? Os itens também serão removidos.`)) return;
+  async function excluirPedido(pedido) {
+    if (!pedido) return;
+    if (!window.confirm(`Excluir o pedido ${pedido.numero}? Os itens também serão removidos.`)) return;
     try {
-      await excluir('transferencias_geradas', selecionado.id);
+      await excluir('transferencias_geradas', pedido.id);
       ui.toast('Pedido excluído.');
-      selecionado = null;
+      if (selecionado && selecionado.id === pedido.id) selecionado = null;
       ctx.recarregar();
     } catch (erro) { ui.toast(erro.message, 'erro'); }
-  });
+  }
+
+  raiz.querySelector('#excluir')?.addEventListener('click', () => excluirPedido(selecionado));
 
   raiz.querySelector('#cancelar-selecao').addEventListener('click', () => {
     selecionado = null;
