@@ -1,6 +1,6 @@
 // Pedidos de transferência: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261217d';
-import * as ui from '../ui.js?v=20261217d';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261217e';
+import * as ui from '../ui.js?v=20261217e';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -38,7 +38,7 @@ export async function render(raiz, ctx) {
   const podeExcluir = ctx.pode('pedido', 'excluir');
 
   const pedidos = await listar('transferencias_geradas', {
-    select: '*, fornecedores(codigo_fornecedor, razao_social, nome_fantasia, cnpj_cpf), transferencia_itens(*)',
+    select: '*, transferencia_itens(*)',
     ordem: 'numero',
     asc: false,
   });
@@ -61,10 +61,12 @@ export async function render(raiz, ctx) {
           <input type="search" id="busca-numero" placeholder="Ex.: TRA-2026-00001" autocomplete="off"></label>
         <label class="campo"><span>Código Auxiliar</span>
           <input type="search" id="busca-codigo-auxiliar" placeholder="Número do pedido no CISSPoder" autocomplete="off"></label>
-        <label class="campo"><span>Código do fornecedor (CNPJ/CPF ou código)</span>
-          <input type="search" id="busca-codigo-fornecedor-lista" placeholder="Ex.: 13406 ou 59.795.061" autocomplete="off"></label>
-        <label class="campo"><span>Descrição do fornecedor</span>
-          <input type="search" id="busca-descricao-fornecedor" autocomplete="off"></label>
+        <label class="campo"><span>Empresa Solicitante</span>
+          <select id="busca-solicitante"><option value="">Todas</option>
+            ${LOJAS.map((l) => `<option value="${l.valor}">${l.rotulo}</option>`).join('')}</select></label>
+        <label class="campo"><span>Empresa Fornecedora</span>
+          <select id="busca-fornecedora"><option value="">Todas</option>
+            ${LOJAS.map((l) => `<option value="${l.valor}">${l.rotulo}</option>`).join('')}</select></label>
         <label class="campo"><span>Data</span>
           <input type="date" id="busca-data"></label>
       </div>
@@ -100,8 +102,8 @@ export async function render(raiz, ctx) {
   const buscas = {
     numero: raiz.querySelector('#busca-numero'),
     codigoAuxiliar: raiz.querySelector('#busca-codigo-auxiliar'),
-    codigoFornecedor: raiz.querySelector('#busca-codigo-fornecedor-lista'),
-    descricaoFornecedor: raiz.querySelector('#busca-descricao-fornecedor'),
+    solicitante: raiz.querySelector('#busca-solicitante'),
+    fornecedora: raiz.querySelector('#busca-fornecedora'),
     data: raiz.querySelector('#busca-data'),
   };
   const normalizar = (t) => String(t || '').normalize('NFD')
@@ -112,16 +114,13 @@ export async function render(raiz, ctx) {
     barra.hidden = !selecionado;
     if (selecionado) {
       raiz.querySelector('#selecionado-info').textContent =
-        `Selecionado: ${selecionado.numero} — ${selecionado.fornecedores?.razao_social || '—'}`;
+        `Selecionado: ${selecionado.numero} — ${nomeLoja(selecionado.loja_id) || '—'} → ${nomeLoja(selecionado.loja_fornecedora_id) || '—'}`;
     }
   }
 
   function cartao(p) {
     const itens = p.transferencia_itens || [];
-    const codigoFornecedor = p.fornecedores?.codigo_fornecedor;
-    const fornecedor = codigoFornecedor
-      ? `${codigoFornecedor} - ${p.fornecedores?.razao_social || '—'}`
-      : (p.fornecedores?.razao_social || '—');
+    const empresas = `${nomeLoja(p.loja_id) || '—'} → ${nomeLoja(p.loja_fornecedora_id) || '—'}`;
     const marcado = selecionado && selecionado.id === p.id;
 
     return `
@@ -139,9 +138,10 @@ export async function render(raiz, ctx) {
                 <span class="badge ${badgeRecebimento(p.recebimento)}">
                   ${rotuloRecebimento(p.recebimento)}</span>
                 <span class="badge">${p.link_pedido ? 'Finalizado' : 'Não Finalizado'}</span>
+                <span class="badge">${p.com_financeiro ? 'Com Financeiro' : 'Sem Financeiro'}</span>
               </h2>
               <p class="sub" style="margin:6px 0 0">
-                ${ui.esc(fornecedor)}${p.loja_id ? ` · ${ui.esc(nomeLoja(p.loja_id))}` : ''} · ${ui.dataBR(p.data_pedido)} · ${itens.length} item(ns) ·
+                ${ui.esc(empresas)} · ${ui.dataBR(p.data_pedido)} · ${itens.length} item(ns) ·
                 total <strong>${brl(p.valor_total)}</strong> ·
                 ${p.nota_fiscal ? `NF ${ui.esc(p.nota_fiscal)}` : 'sem nota fiscal'}
                 ${p.enviado_em ? ` · enviado em ${ui.dataHoraBR(p.enviado_em)}` : ''}
@@ -160,22 +160,15 @@ export async function render(raiz, ctx) {
   function desenhar() {
     const numero = normalizar(buscas.numero.value);
     const codigoAuxiliar = normalizar(buscas.codigoAuxiliar.value);
-    const codigoFornecedor = normalizar(buscas.codigoFornecedor.value);
-    const codigoFornecedorDigitos = soDigitos(buscas.codigoFornecedor.value);
-    const descricaoFornecedor = normalizar(buscas.descricaoFornecedor.value);
+    const solicitante = buscas.solicitante.value;
+    const fornecedora = buscas.fornecedora.value;
     const data = buscas.data.value;
-    const filtrando = numero || codigoAuxiliar || codigoFornecedor || descricaoFornecedor || data;
+    const filtrando = numero || codigoAuxiliar || solicitante || fornecedora || data;
     const visiveis = pedidos.filter((p) => {
-      const f = p.fornecedores || {};
       if (numero && !normalizar(p.numero).includes(numero)) return false;
       if (codigoAuxiliar && !normalizar(p.codigo_auxiliar).includes(codigoAuxiliar)) return false;
-      if (codigoFornecedor
-        && !normalizar(f.codigo_fornecedor).includes(codigoFornecedor)
-        && !(codigoFornecedorDigitos
-          && soDigitos(f.cnpj_cpf).includes(codigoFornecedorDigitos))) return false;
-      if (descricaoFornecedor
-        && !normalizar(f.razao_social).includes(descricaoFornecedor)
-        && !normalizar(f.nome_fantasia).includes(descricaoFornecedor)) return false;
+      if (solicitante && p.loja_id !== solicitante) return false;
+      if (fornecedora && p.loja_fornecedora_id !== fornecedora) return false;
       if (data && String(p.data_pedido || p.criado_em || '').slice(0, 10) !== data) return false;
       return true;
     });
@@ -221,8 +214,10 @@ export async function render(raiz, ctx) {
           ${ui.campoSelect('Situação', 'status',
             SITUACOES.map((s) => ({ valor: s, rotulo: BADGE[s] })), p.status || 'gerado')}
           ${ui.campoTexto('Data do pedido', 'data_pedido', p.data_pedido || '', { tipo: 'date' })}
-          ${ui.campoSelect('Loja', 'loja_id',
+          ${ui.campoSelect('Empresa Solicitante', 'loja_id',
             [{ valor: '', rotulo: 'Selecione a loja' }, ...LOJAS], p.loja_id || '')}
+          ${ui.campoSelect('Empresa Fornecedora', 'loja_fornecedora_id',
+            [{ valor: '', rotulo: 'Selecione a loja' }, ...LOJAS], p.loja_fornecedora_id || '')}
           ${ui.campoTexto('Nota fiscal', 'nota_fiscal', p.nota_fiscal || '')}
           ${ui.campoSelect('Recebimento', 'recebimento',
             RECEBIMENTOS, p.recebimento || 'nao', { obrigatorio: true })}
@@ -276,10 +271,7 @@ export async function render(raiz, ctx) {
           <td><input data-campo="unidade" value="${ui.esc(i.unidade || '')}" style="width:60px"></td>
           <td><input data-campo="valor_de_custo_do_fornecedor" type="number" step="0.01"
                      value="${i.valor_de_custo_do_fornecedor ?? ''}" style="width:90px"></td>
-          <td><select data-campo="tipo" style="width:95px">
-            <option value="COMPRA" ${i.tipo !== 'BONIF.' ? 'selected' : ''}>COMPRA</option>
-            <option value="BONIF." ${i.tipo === 'BONIF.' ? 'selected' : ''}>BONIF.</option>
-          </select></td>
+          <td>TRANSF.</td>
           <td class="num">${brl(i.valor_total)}</td>
           <td><input data-campo="quantidade_nf" type="number" step="0.001"
                      value="${i.quantidade_nf ?? ''}" style="width:80px"></td>
@@ -331,7 +323,7 @@ export async function render(raiz, ctx) {
 
     corpo.querySelector('#add-item').addEventListener('click', () => {
       itens.push({
-        descricao: '', quantidade: 1, unidade: 'UN', valor_de_custo_do_fornecedor: 0, tipo: 'COMPRA',
+        descricao: '', quantidade: 1, unidade: 'UN', valor_de_custo_do_fornecedor: 0, tipo: 'TRANSF.',
         quantidade_nf: null, unidade_nf: 'UN', valor_de_custo_nf: null,
       });
       desenharItens();
@@ -342,6 +334,9 @@ export async function render(raiz, ctx) {
     corpo.querySelector('#form').addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const d = ui.dadosDoForm(ev.target);
+      if (d.loja_id && d.loja_id === d.loja_fornecedora_id) {
+        ui.toast('A Empresa Fornecedora não pode ser a mesma da Empresa Solicitante.', 'erro'); return;
+      }
       const botao = ev.target.querySelector('button[type="submit"]');
       botao.disabled = true;
       botao.textContent = 'Salvando…';
@@ -356,6 +351,7 @@ export async function render(raiz, ctx) {
           recebimento: d.recebimento || 'nao',
           observacao: d.observacao || null,
           loja_id: d.loja_id || null,
+          loja_fornecedora_id: d.loja_fornecedora_id || null,
         });
 
         for (const id of removidos) {
@@ -371,7 +367,7 @@ export async function render(raiz, ctx) {
             quantidade: Number(i.quantidade) || 0,
             unidade: i.unidade || 'UN',
             valor_de_custo_do_fornecedor: Number(i.valor_de_custo_do_fornecedor) || 0,
-            tipo: i.tipo === 'BONIF.' ? 'BONIF.' : 'COMPRA',
+            tipo: 'TRANSF.',
             quantidade_nf: i.quantidade_nf === null || i.quantidade_nf === ''
               ? null : Number(i.quantidade_nf),
             unidade_nf: i.unidade_nf || null,
@@ -416,7 +412,6 @@ export async function render(raiz, ctx) {
         <button type="button" class="aba" data-sub="produtos">Produtos</button>
         <button type="button" class="aba" data-sub="financeiro">Financeiro</button>
         <button type="button" class="aba" data-sub="arquivo">Arquivo</button>
-        <button type="button" class="aba" data-sub="agendamento">Agendamento</button>
       </div>
       <form id="form-novo">
         <div id="sub-dados">
@@ -426,21 +421,14 @@ export async function render(raiz, ctx) {
               <label class="campo"><span>Número</span>
                 <input name="numero" value="${pedidoEditar ? ui.esc(pedidoEditar.numero) : numeroSugerido}" readonly
                        style="background:#eef2f7;color:#5b6b80"></label>
-              <label class="campo"><span>Código do fornecedor (CNPJ/CPF ou código) *</span>
-                <input name="fornecedor_codigo" list="lista-fornecedor-codigo" required
-                       placeholder="Ex.: 13406 ou 59.795.061" autocomplete="off">
-                <datalist id="lista-fornecedor-codigo"></datalist></label>
-              <label class="campo"><span>Descrição do fornecedor</span>
-                <input name="fornecedor_descricao" list="lista-fornecedor-descricao"
-                       placeholder="Nome do fornecedor" autocomplete="off">
-                <datalist id="lista-fornecedor-descricao"></datalist></label>
               ${ui.campoTexto('Data do pedido', 'data_pedido', pedidoEditar?.data_pedido || hoje, { tipo: 'date' })}
-              ${ui.campoSelect('Loja', 'loja_id',
+              ${ui.campoSelect('Empresa Solicitante', 'loja_id',
                 [{ valor: '', rotulo: 'Selecione a loja' }, ...LOJAS],
                 pedidoEditar?.loja_id || '', { obrigatorio: true })}
+              ${ui.campoSelect('Empresa Fornecedora', 'loja_fornecedora_id',
+                [{ valor: '', rotulo: 'Selecione a loja' }, ...LOJAS],
+                pedidoEditar?.loja_fornecedora_id || '', { obrigatorio: true })}
               ${ui.campoTexto('Código Auxiliar', 'codigo_auxiliar', pedidoEditar?.codigo_auxiliar || '')}
-              ${ui.campoTexto('Número do Pedido do Fornecedor', 'numero_pedido_fornecedor',
-                pedidoEditar?.numero_pedido_fornecedor || '')}
               <label class="campo"><span>STATUS</span>
                 <input value="${pedidoEditar?.link_pedido ? 'Finalizado' : 'Não Finalizado'}"
                   readonly style="background:#eef1f5;color:#5b6b7f"></label>
@@ -493,6 +481,10 @@ export async function render(raiz, ctx) {
           <div class="cartao">
             <div class="cartao-topo"><h2>Financeiro</h2></div>
             <div class="grade grade-2">
+              ${ui.campoSelect('Financeiro', 'com_financeiro',
+                [{ valor: 'sem', rotulo: 'Sem Financeiro' },
+                 { valor: 'com', rotulo: 'Com Financeiro' }],
+                pedidoEditar?.com_financeiro ? 'com' : 'sem')}
               ${ui.campoSelect('Forma de Pagamento', 'forma_pagamento',
                 [{ valor: '', rotulo: 'Selecione' },
                  { valor: 'boleto', rotulo: 'Boleto' },
@@ -501,9 +493,6 @@ export async function render(raiz, ctx) {
                  { valor: 'cartao', rotulo: 'Cartão' },
                  { valor: 'dinheiro', rotulo: 'Dinheiro' }], pedidoEditar?.forma_pagamento || '')}
               ${ui.campoTexto('Prazo', 'prazo', pedidoEditar?.prazo || '', { placeholder: 'Ex.: 14/21/28 dias' })}
-              ${ui.campoTexto('Data e hora do agendamento', 'agendamento',
-                pedidoEditar?.agendamento ? pedidoEditar.agendamento.slice(0, 16) : '',
-                { tipo: 'datetime-local' })}
             </div>
           </div>
         </div>
@@ -519,34 +508,6 @@ export async function render(raiz, ctx) {
           </div>
         </div>
 
-        <div id="sub-agendamento" hidden>
-          <div class="cartao">
-            <div class="cartao-topo"><h2>Agendamento</h2></div>
-            <p class="sub">Escolha a data, veja o dia da semana e selecione um horário livre.</p>
-            <input type="hidden" name="agendamento_data" value="${ui.esc(pedidoEditar?.agendamento_data || '')}">
-            <input type="hidden" name="agendamento_hora" value="${ui.esc(pedidoEditar?.agendamento_hora || '')}">
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px" id="agenda-grid">
-              <div>
-                <h3>1. Data</h3>
-                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
-                  <button type="button" class="botao-pequeno" id="agenda-prev" aria-label="Mês anterior">‹</button>
-                  <strong id="agenda-mes" style="text-transform:capitalize"></strong>
-                  <button type="button" class="botao-pequeno" id="agenda-next" aria-label="Próximo mês">›</button>
-                </div>
-                <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;color:#5b6577;font-size:.8rem">
-                  <span>dom</span><span>seg</span><span>ter</span><span>qua</span><span>qui</span><span>sex</span><span>sáb</span>
-                </div>
-                <div id="agenda-days" style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px"></div>
-              </div>
-              <div>
-                <h3>2. Horário</h3>
-                <p id="agenda-seldate" style="font-size:1.25rem;font-weight:800;text-transform:capitalize">Selecione uma data</p>
-                <div id="agenda-slots" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:8px"></div>
-                <p class="sub" id="agenda-msg"></p>
-              </div>
-            </div>
-          </div>
-        </div>
 
         <div class="linha-acoes" style="margin-top:14px">
           <button type="submit" class="botao-primario">${pedidoEditar ? 'Salvar pedido' : 'Criar pedido'}</button>
@@ -565,102 +526,12 @@ export async function render(raiz, ctx) {
         for (const x of corpo.querySelectorAll('#subabas .aba')) {
           x.classList.toggle('aba-ativa', x === b);
         }
-        for (const nome of ['dados', 'produtos', 'financeiro', 'arquivo', 'agendamento']) {
+        for (const nome of ['dados', 'produtos', 'financeiro', 'arquivo']) {
           corpo.querySelector(`#sub-${nome}`).hidden = nome !== b.dataset.sub;
         }
       });
     }
 
-    // Agendamento: calendário e horários no modelo Agendamento_de_dia__data_e_hora.html
-    (() => {
-      const HORAS = [];
-      for (let h = 8; h < 18; h++) { HORAS.push(String(h).padStart(2,'0')+':00'); HORAS.push(String(h).padStart(2,'0')+':30'); }
-      const hojeD = new Date(); hojeD.setHours(0,0,0,0);
-      const inpData = corpo.querySelector('[name="agendamento_data"]');
-      const inpHora = corpo.querySelector('[name="agendamento_hora"]');
-      let dataSel = inpData.value || null;
-      let horaSel = inpHora.value || null;
-      let vis = dataSel ? new Date(+dataSel.slice(0,4), +dataSel.slice(5,7)-1, 1)
-                        : new Date(hojeD.getFullYear(), hojeD.getMonth(), 1);
-      const iso = (d) => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-      const fmt = (k) => { const p=k.split('-'); return new Date(+p[0],p[1]-1,+p[2])
-        .toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'}); };
-      function renderAgenda() {
-        corpo.querySelector('#agenda-mes').textContent =
-          vis.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
-        const box = corpo.querySelector('#agenda-days'); box.innerHTML = '';
-        for (let i=0;i<vis.getDay();i++) box.appendChild(document.createElement('span'));
-        const n = new Date(vis.getFullYear(), vis.getMonth()+1, 0).getDate();
-        for (let d=1; d<=n; d++) {
-          const dt = new Date(vis.getFullYear(), vis.getMonth(), d), k = iso(dt);
-          const b = document.createElement('button');
-          b.type='button'; b.textContent=d;
-          b.style.cssText='aspect-ratio:1;border:0;background:none;border-radius:8px;font-weight:600;cursor:pointer';
-          if ((dt<hojeD || dt.getDay()===0) && k!==dataSel) { b.disabled=true; b.style.opacity='.4'; }
-          if (+dt===+hojeD) b.style.boxShadow='inset 0 0 0 2px #d7dde7';
-          if (k===dataSel) { b.style.background='#f2a900'; b.style.color='#14213d'; }
-          b.addEventListener('click', () => { dataSel=k; horaSel=null; inpData.value=k; inpHora.value=''; renderAgenda(); });
-          box.appendChild(b);
-        }
-        corpo.querySelector('#agenda-seldate').textContent = dataSel ? fmt(dataSel) : 'Selecione uma data';
-        const slots = corpo.querySelector('#agenda-slots'); slots.innerHTML='';
-        if (dataSel) {
-          const agora = new Date(), ehHoje = dataSel===iso(hojeD);
-          for (const h of HORAS) {
-            const b=document.createElement('button');
-            b.type='button'; b.textContent=h;
-            b.style.cssText='border:1px solid #d7dde7;background:none;border-radius:8px;padding:8px 0;font-weight:600;cursor:pointer';
-            if (h===horaSel) { b.style.background='#f2a900'; b.style.color='#14213d'; b.style.borderColor='#f2a900'; }
-            if (ehHoje) { const p=h.split(':');
-              if ((+p[0]*60+ +p[1]) <= agora.getHours()*60+agora.getMinutes() && h!==horaSel) {
-                b.disabled=true; b.style.textDecoration='line-through'; b.style.opacity='.5'; } }
-            b.addEventListener('click', () => { horaSel=h; inpHora.value=h; renderAgenda(); });
-            slots.appendChild(b);
-          }
-        }
-        corpo.querySelector('#agenda-msg').textContent =
-          (dataSel && horaSel) ? `Agendado para ${fmt(dataSel)} às ${horaSel}.` : '';
-      }
-      corpo.querySelector('#agenda-prev').addEventListener('click', () => {
-        const p=new Date(vis.getFullYear(),vis.getMonth()-1,1);
-        if (p>=new Date(hojeD.getFullYear(),hojeD.getMonth(),1) || (dataSel && p<=vis)) { vis=p; renderAgenda(); }
-      });
-      corpo.querySelector('#agenda-next').addEventListener('click', () => {
-        vis=new Date(vis.getFullYear(),vis.getMonth()+1,1); renderAgenda();
-      });
-      renderAgenda();
-    })();
-
-    // fornecedores para o campo de busca (código - razão social)
-    const fornecedores = [];
-    for (let ini = 0; ; ini += 1000) {
-      const { data, error } = await sb.from('fornecedores')
-        .select('id, codigo_fornecedor, razao_social, cnpj_cpf')
-        .order('codigo_fornecedor').range(ini, ini + 999);
-      if (error || !data || !data.length) break;
-      fornecedores.push(...data);
-      if (data.length < 1000) break;
-    }
-    corpo.querySelector('#lista-fornecedor-codigo').innerHTML = fornecedores
-      .map((f) => `<option value="${ui.esc(f.codigo_fornecedor)}" label="${ui.esc(f.razao_social)}"></option>`).join('');
-    corpo.querySelector('#lista-fornecedor-descricao').innerHTML = fornecedores
-      .map((f) => `<option value="${ui.esc(f.razao_social)}" label="${ui.esc(f.codigo_fornecedor)}"></option>`).join('');
-    const campoCodigo = corpo.querySelector('[name="fornecedor_codigo"]');
-    const campoDescricao = corpo.querySelector('[name="fornecedor_descricao"]');
-    if (pedidoEditar) {
-      const f = fornecedores.find((x) => x.id === pedidoEditar.fornecedor_id);
-      if (f) { campoCodigo.value = f.codigo_fornecedor; campoDescricao.value = f.razao_social; }
-    }
-    const soDigitos = (v) => String(v || '').replace(/\D/g, '');
-    campoCodigo.addEventListener('change', () => {
-      const f = fornecedores.find((x) => String(x.codigo_fornecedor) === campoCodigo.value.trim())
-        || fornecedores.find((x) => soDigitos(x.cnpj_cpf) === soDigitos(campoCodigo.value));
-      if (f) { campoCodigo.value = f.codigo_fornecedor; campoDescricao.value = f.razao_social; }
-    });
-    campoDescricao.addEventListener('change', () => {
-      const f = fornecedores.find((x) => x.razao_social === campoDescricao.value.trim());
-      if (f) campoCodigo.value = f.codigo_fornecedor;
-    });
 
     const tbody = corpo.querySelector('#tabela-itens-novo tbody');
     const totalEl = corpo.querySelector('#total-novo');
@@ -688,10 +559,7 @@ export async function render(raiz, ctx) {
           <td><input data-campo="unidade" value="${ui.esc(i.unidade || 'UN')}" style="width:60px"></td>
           <td><input data-campo="valor_de_custo_do_fornecedor" type="number" step="0.01"
                      value="${i.valor_de_custo_do_fornecedor ?? ''}" style="width:90px"></td>
-          <td><select data-campo="tipo" style="width:95px">
-            <option value="COMPRA" ${i.tipo !== 'BONIF.' ? 'selected' : ''}>COMPRA</option>
-            <option value="BONIF." ${i.tipo === 'BONIF.' ? 'selected' : ''}>BONIF.</option>
-          </select></td>
+          <td>TRANSF.</td>
           <td class="num">${brl(i.valor_total)}</td>
           <td><button type="button" class="botao-pequeno botao-perigo"
                      data-remover-item="${idx}">×</button></td>
@@ -727,6 +595,20 @@ export async function render(raiz, ctx) {
         });
     }
     corpo.querySelector('#cancelar-novo').addEventListener('click', fechar);
+
+    // Financeiro: Forma/Prazo só habilitados com Com Financeiro (padrão Sem)
+    (() => {
+      const sel = corpo.querySelector('[name="com_financeiro"]');
+      const forma = corpo.querySelector('[name="forma_pagamento"]');
+      const prazo = corpo.querySelector('[name="prazo"]');
+      const aplicar = () => {
+        const com = sel.value === 'com';
+        forma.disabled = !com;
+        prazo.disabled = !com;
+      };
+      sel.addEventListener('change', aplicar);
+      aplicar();
+    })();
 
     // ------------------------------------------------- aba Produtos
     const buscaSku = corpo.querySelector('#busca-sku');
@@ -812,7 +694,7 @@ export async function render(raiz, ctx) {
           itens.push({
             sku: p.sku, ean: p.ean, codigo_produto_fornecedor: p.codigo_produto_fornecedor || null,
             descricao: p.descricao, quantidade: qtd, unidade: 'UN',
-            valor_de_custo_do_fornecedor: valor, tipo: 'COMPRA',
+            valor_de_custo_do_fornecedor: valor, tipo: 'TRANSF.',
           });
           desenharItens();
           ui.toast(`${p.sku} - ${p.descricao} adicionado ao pedido.`);
@@ -829,13 +711,11 @@ export async function render(raiz, ctx) {
     corpo.querySelector('#form-novo').addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const d = ui.dadosDoForm(ev.target);
-      const codigo = String(d.fornecedor_codigo || '').trim();
-      const soDigitos = (v) => String(v || '').replace(/\D/g, '');
-      const fornecedor = fornecedores.find((f) => String(f.codigo_fornecedor) === codigo)
-        || fornecedores.find((f) => soDigitos(f.cnpj_cpf) === soDigitos(codigo))
-        || fornecedores.find((f) => f.razao_social === String(d.fornecedor_descricao || '').trim());
-      if (!fornecedor) { ui.toast('Selecione um fornecedor da lista.', 'erro'); return; }
-      if (!d.loja_id) { ui.toast('Selecione a loja.', 'erro'); return; }
+      if (!d.loja_id) { ui.toast('Selecione a Empresa Solicitante.', 'erro'); return; }
+      if (!d.loja_fornecedora_id) { ui.toast('Selecione a Empresa Fornecedora.', 'erro'); return; }
+      if (d.loja_id === d.loja_fornecedora_id) {
+        ui.toast('A Empresa Fornecedora não pode ser a mesma da Empresa Solicitante.', 'erro'); return;
+      }
       const validos = itens.filter((i) => String(i.descricao || '').trim());
       if (!validos.length) { ui.toast('Adicione pelo menos um item na aba Produtos.', 'erro'); return; }
 
@@ -845,7 +725,7 @@ export async function render(raiz, ctx) {
       try {
         const dadosPedido = {
           numero: d.numero,
-          fornecedor_id: fornecedor.id,
+          fornecedor_id: pedidoEditar?.fornecedor_id || null,
           valor_total: recalcular(),
           data_pedido: d.data_pedido || hoje,
           status: 'gerado',
@@ -853,15 +733,13 @@ export async function render(raiz, ctx) {
           observacao: d.observacao || null,
           criado_por: pedidoEditar?.criado_por || ctx.perfil?.id || null,
           loja_id: d.loja_id || null,
-          forma_pagamento: d.forma_pagamento || null,
-          prazo: d.prazo || null,
-          agendamento: d.agendamento ? new Date(d.agendamento).toISOString() : null,
+          loja_fornecedora_id: d.loja_fornecedora_id || null,
+          com_financeiro: d.com_financeiro === 'com',
+          forma_pagamento: d.com_financeiro === 'com' ? (d.forma_pagamento || null) : null,
+          prazo: d.com_financeiro === 'com' ? (d.prazo || null) : null,
           codigo_auxiliar: d.codigo_auxiliar || null,
-          numero_pedido_fornecedor: d.numero_pedido_fornecedor || null,
           link_pedido: d.link_pedido || null,
           pdf_vendedor: d.pdf_vendedor || null,
-          agendamento_data: d.agendamento_data || null,
-          agendamento_hora: d.agendamento_hora || null,
         };
         let pedido;
         if (pedidoEditar) {
@@ -878,7 +756,7 @@ export async function render(raiz, ctx) {
           unidade: i.unidade || 'UN',
           valor_de_custo_do_fornecedor: Number(i.valor_de_custo_do_fornecedor) || 0,
           codigo_produto_fornecedor: i.codigo_produto_fornecedor || null,
-          tipo: i.tipo === 'BONIF.' ? 'BONIF.' : 'COMPRA',
+          tipo: 'TRANSF.',
         })));
         if (error) throw new Error(error.message);
         fechar();
@@ -932,7 +810,7 @@ export async function render(raiz, ctx) {
               <td class="num">${num(i.quantidade)}</td>
               <td>${ui.esc(i.unidade || '')}</td>
               <td class="num">${brl(i.valor_de_custo_do_fornecedor)}</td>
-              <td>${ui.esc(i.tipo || 'COMPRA')}</td>
+              <td>${ui.esc(i.tipo || 'TRANSF.')}</td>
               <td class="num">${brl(i.valor_total)}</td>
             </tr>`).join('')}
           </tbody>
@@ -979,11 +857,13 @@ export async function render(raiz, ctx) {
         .in('sku', itens.map((i) => i.sku).filter(Boolean));
       const eanPorSku = new Map((prods || []).map((x) => [String(x.sku), x.ean]));
       let loja = {};
-      if (p.loja_id) {
+      let lojaFornecedora = {};
+      for (const [id, destino] of [[p.loja_id, 'solicitante'], [p.loja_fornecedora_id, 'fornecedora']]) {
+        if (!id) continue;
         const { data } = await sb.from('arm_lojas')
           .select('nome, cnpj_cpf, nome_endereco, numero, bairro, cidade, sigla_estado, cep')
-          .eq('id', p.loja_id).maybeSingle();
-        loja = data || {};
+          .eq('id', id).maybeSingle();
+        if (destino === 'solicitante') loja = data || {}; else lojaFornecedora = data || {};
       }
       const total = itens.reduce((a, i) => a + (Number(i.valor_total) || 0), 0);
       const totalUn = itens.reduce((a, i) => a + (Number(i.quantidade) || 0), 0);
@@ -994,15 +874,16 @@ export async function render(raiz, ctx) {
         if (d.length === 11) return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
         return v || '';
       };
-      const forn = p.fornecedores?.codigo_fornecedor
-        ? `${p.fornecedores.codigo_fornecedor} - ${p.fornecedores.razao_social || ''}`
-        : (p.fornecedores?.razao_social || '');
+      const forn = lojaFornecedora.nome
+        || (p.loja_fornecedora_id ? nomeLoja(p.loja_fornecedora_id) : '');
       const endereco = [loja.nome_endereco, loja.numero, loja.bairro,
         loja.cidade && loja.sigla_estado ? `${loja.cidade} - ${loja.sigla_estado}` : loja.cidade,
         loja.cep].filter(Boolean).join(', ');
-      const forma = [p.forma_pagamento
-        ? p.forma_pagamento.charAt(0).toUpperCase() + p.forma_pagamento.slice(1) : '',
-        p.prazo].filter(Boolean).join(' ');
+      const forma = p.com_financeiro
+        ? ([p.forma_pagamento
+            ? p.forma_pagamento.charAt(0).toUpperCase() + p.forma_pagamento.slice(1) : '',
+            p.prazo].filter(Boolean).join(' ') || 'Com Financeiro')
+        : 'Sem Financeiro';
       const linhas = itens.map((i, n) => {
         const pct = total ? Math.round((Number(i.valor_total) || 0) / total * 100) : 0;
         return `<tr><td class="pc" style="text-align:center">${n + 1}</td>
@@ -1010,7 +891,7 @@ export async function render(raiz, ctx) {
 <td><span class="cod">${ui.esc(eanPorSku.get(String(i.sku)) || '')}</span></td>
 <td><span class="cod">${ui.esc(i.codigo_produto_fornecedor || '')}</span></td>
 <td>${ui.esc(i.descricao || '')}</td>
-<td>${ui.esc(i.tipo || 'COMPRA')}</td>
+<td>${ui.esc(i.tipo || 'TRANSF.')}</td>
 <td>${ui.esc(i.unidade || 'UN')}</td>
 <td class="r">${num(i.quantidade)}</td>
 <td class="r">${brl(i.valor_de_custo_do_fornecedor)}</td>
@@ -1070,18 +951,17 @@ tr{break-inside:avoid}}
 <main class="sheet">
 <header>
 <div class="logo"><b>Claeck</b><span>SUPERMERCADOS</span></div>
-<div class="tt"><h1>PEDIDO DE COMPRA</h1><div><label>Data do pedido</label><input value="${ui.dataBR(p.data_pedido)}" readonly></div></div>
+<div class="tt"><h1>PEDIDO DE TRANSFERÊNCIA</h1><div><label>Data do pedido</label><input value="${ui.dataBR(p.data_pedido)}" readonly></div></div>
 <div class="num"><small>Nº PEDIDO</small><input value="${ui.esc(numeroExibido)}" readonly aria-label="Número do pedido"></div>
 </header>
-<h2>DADOS DO FORNECEDOR</h2>
+<h2>EMPRESA FORNECEDORA</h2>
 <div class="g">
-<div class="f c6"><label>Razão social</label><input value="${ui.esc(forn)}" readonly></div>
-<div class="f c3"><label>CNPJ</label><input value="${ui.esc(fmtCnpj(p.fornecedores?.cnpj_cpf))}" readonly></div>
-<div class="f c3"><label>Nº da cotação / proposta</label><input value="${ui.esc(p.numero_pedido_fornecedor || '')}" readonly></div>
+<div class="f c6"><label>Empresa</label><input value="${ui.esc(forn)}" readonly></div>
+<div class="f c3"><label>CNPJ</label><input value="${ui.esc(fmtCnpj(lojaFornecedora.cnpj_cpf))}" readonly></div>
 </div>
-<h2>DADOS DA LOJA (ENTREGA)</h2>
+<h2>EMPRESA SOLICITANTE</h2>
 <div class="g">
-<div class="f c4"><label>Loja</label><input value="${ui.esc(loja.nome || (p.loja_id ? nomeLoja(p.loja_id) : ''))}" readonly></div>
+<div class="f c4"><label>Empresa</label><input value="${ui.esc(loja.nome || (p.loja_id ? nomeLoja(p.loja_id) : ''))}" readonly></div>
 <div class="f c3"><label>CNPJ</label><input value="${ui.esc(fmtCnpj(loja.cnpj_cpf))}" readonly></div>
 <div class="f c5"><label>Endereço de entrega</label><input value="${ui.esc(endereco)}" readonly></div>
 </div>
@@ -1105,7 +985,7 @@ tr{break-inside:avoid}}
 <div class="gt"><span>VALOR TOTAL DO PEDIDO</span><b>${brl(total)}</b></div>
 </div>
 </div>
-<div class="ass"><div>Comprador</div><div>Aprovação / Gerência</div><div>De acordo do fornecedor</div></div>
+<div class="ass"><div>Solicitante</div><div>Aprovação / Gerência</div><div>Empresa Fornecedora</div></div>
 </main>
 </body></html>`;
       const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
