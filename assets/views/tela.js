@@ -1,6 +1,6 @@
 // Pedidos de transferência: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261217f';
-import * as ui from '../ui.js?v=20261217f';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261217g';
+import * as ui from '../ui.js?v=20261217g';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -379,7 +379,7 @@ export async function render(raiz, ctx) {
               ? null : Number(i.valor_de_custo_nf),
           };
           if (i.id) await sb.from('transferencia_itens').update(dados).eq('id', i.id);
-          else await sb.from('transferencia_itens').insert({ ...dados, pedido_id: uuidOuNull(p.id) });
+          else await sb.from('transferencia_itens').insert({ ...dados, pedido_id: uuidOuNull(p.id), cotacao_aprovada_id: null });
         }
 
         fechar();
@@ -396,6 +396,8 @@ export async function render(raiz, ctx) {
 
   // ------------------------------------------------------------- novo
   async function modalNovo(pedidoEditar = null) {
+    // Só é edição com um pedido de verdade (id uuid); qualquer outra coisa é novo.
+    if (!pedidoEditar || !uuidOuNull(pedidoEditar.id)) pedidoEditar = null;
     const ano = new Date().getFullYear();
     const maior = pedidos.reduce((m, p) => {
       const n = Number(String(p.numero || '').split('-').pop()) || 0;
@@ -712,6 +714,7 @@ export async function render(raiz, ctx) {
       try {
         const dadosPedido = {
           numero: d.numero,
+          cotacao_id: null,
           fornecedor_id: null,
           valor_total: recalcular(),
           data_pedido: d.data_pedido || hoje,
@@ -739,6 +742,7 @@ export async function render(raiz, ctx) {
         if (!pedidoId) throw new Error('O pedido foi salvo sem identificador. Recarregue e confira antes de tentar de novo.');
         const { error } = await sb.from('transferencia_itens').insert(validos.map((i) => ({
           pedido_id: pedidoId,
+          cotacao_aprovada_id: null,
           sku: i.sku || null,
           descricao: i.descricao,
           quantidade: Number(i.quantidade) || 0,
@@ -759,7 +763,8 @@ export async function render(raiz, ctx) {
     });
   }
 
-  raiz.querySelector('#novo-pedido')?.addEventListener('click', modalNovo);
+  // Sem arrow, o clique passaria o MouseEvent como pedidoEditar (id undefined).
+  raiz.querySelector('#novo-pedido')?.addEventListener('click', () => modalNovo());
 
   // ------------------------------------------------------------- ações
   raiz.querySelector('#editar')?.addEventListener('click', () => {
