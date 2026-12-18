@@ -1,6 +1,6 @@
 // Dashboard dos pedidos de transferência.
-import { sb, listar } from '../api.js?v=20261217d';
-import * as ui from '../ui.js?v=20261217d';
+import { sb, listar } from '../api.js?v=20261217e';
+import * as ui from '../ui.js?v=20261217e';
 
 const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -13,7 +13,7 @@ export async function render(raiz, ctx) {
   ctx.setTitulo('Dashboard');
 
   const pedidos = await listar('transferencias_geradas', {
-    select: '*, fornecedores(codigo_fornecedor, razao_social, nome_fantasia), arm_lojas(nome), transferencia_itens(sku, valor_total)',
+    select: '*, transferencia_itens(sku, valor_total)',
   });
   const recebido = (p) => p.recebido === true || p.recebimento === 'total' || p.status === 'recebido';
   const agrupar = (chave) => {
@@ -27,8 +27,14 @@ export async function render(raiz, ctx) {
     return [...mapa.values()].map((g) => ({ ...g, percentual: g.pedidos ? (g.recebidos / g.pedidos) * 100 : 0 }))
       .sort((a, b) => b.pedidos - a.pedidos);
   };
-  const est = agrupar((p) => p.arm_lojas && p.arm_lojas.nome);
-  const forn = agrupar((p) => p.fornecedores && (p.fornecedores.razao_social || p.fornecedores.nome_fantasia));
+  const LOJAS = {
+    'b7a4f02e-581b-4e60-9beb-917b9cf7f94c': 'LOJA 01 - JERUSALEM',
+    'd51d158a-d7c3-4212-a151-95162e36db43': 'LOJA 02 - SANTANA',
+    '42ad3c3e-ea4b-4eaa-8a46-86caa79e5a0f': 'LOJA 03 - FLUMINENSE',
+    'e7b34df9-e875-416b-af68-3d63ef3302f2': 'LOJA 04 - ARACAPÉ',
+  };
+  const est = agrupar((p) => LOJAS[p.loja_id]);
+  const forn = agrupar((p) => LOJAS[p.loja_fornecedora_id]);
   const skus = [...new Set(pedidos.flatMap((p) => (p.transferencia_itens || []).map((i) => String(i.sku))))];
   const catPorSku = new Map();
   for (let i = 0; i < skus.length; i += 100) {
@@ -80,9 +86,9 @@ export async function render(raiz, ctx) {
     </div>
 
     <div class="cartao">
-      <h2>Resultado por estabelecimento</h2>
+      <h2>Resultado por Empresa Solicitante</h2>
       ${est.length ? `<div class="tabela-rolagem"><table>
-        <thead><tr><th>Estabelecimento</th><th class="num">Pedidos</th>
+        <thead><tr><th>Empresa Solicitante</th><th class="num">Pedidos</th>
           <th class="num">Recebidos</th><th class="num">%</th><th class="num">Valor</th><th></th></tr></thead>
         <tbody>
           ${est.map((x) => `<tr>
@@ -104,9 +110,9 @@ export async function render(raiz, ctx) {
     </div>
 
     <div class="cartao">
-      <h2>Resultado por fornecedor</h2>
+      <h2>Resultado por Empresa Fornecedora</h2>
       ${forn.length ? `<div class="tabela-rolagem"><table>
-        <thead><tr><th>Fornecedor</th><th class="num">Pedidos</th>
+        <thead><tr><th>Empresa Fornecedora</th><th class="num">Pedidos</th>
           <th class="num">Recebidos</th><th class="num">%</th><th class="num">Valor</th><th></th></tr></thead>
         <tbody>
           ${forn.map((x) => `<tr>
