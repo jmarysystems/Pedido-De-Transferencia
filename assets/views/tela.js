@@ -1,6 +1,6 @@
 // Pedidos de transferência: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261217g';
-import * as ui from '../ui.js?v=20261217g';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261217h';
+import * as ui from '../ui.js?v=20261217h';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -850,47 +850,26 @@ export async function render(raiz, ctx) {
       const { data: prods } = await sb.from('produtos').select('sku, ean')
         .in('sku', itens.map((i) => i.sku).filter(Boolean));
       const eanPorSku = new Map((prods || []).map((x) => [String(x.sku), x.ean]));
-      let loja = {};
-      let lojaFornecedora = {};
-      for (const [id, destino] of [[p.loja_id, 'solicitante'], [p.loja_fornecedora_id, 'fornecedora']]) {
-        if (!id) continue;
-        const { data } = await sb.from('arm_lojas')
-          .select('nome, cnpj_cpf, nome_endereco, numero, bairro, cidade, sigla_estado, cep')
-          .eq('id', id).maybeSingle();
-        if (destino === 'solicitante') loja = data || {}; else lojaFornecedora = data || {};
-      }
       const total = itens.reduce((a, i) => a + (Number(i.valor_total) || 0), 0);
       const totalUn = itens.reduce((a, i) => a + (Number(i.quantidade) || 0), 0);
-      const numeroExibido = p.codigo_auxiliar || p.numero;
-      const fmtCnpj = (v) => {
-        const d = String(v || '').replace(/\D/g, '');
-        if (d.length === 14) return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`;
-        if (d.length === 11) return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
-        return v || '';
-      };
-      const forn = lojaFornecedora.nome
-        || (p.loja_fornecedora_id ? nomeLoja(p.loja_fornecedora_id) : '');
-      const endereco = [loja.nome_endereco, loja.numero, loja.bairro,
-        loja.cidade && loja.sigla_estado ? `${loja.cidade} - ${loja.sigla_estado}` : loja.cidade,
-        loja.cep].filter(Boolean).join(', ');
-      const forma = p.com_financeiro
-        ? ([p.forma_pagamento
-            ? p.forma_pagamento.charAt(0).toUpperCase() + p.forma_pagamento.slice(1) : '',
-            p.prazo].filter(Boolean).join(' ') || 'Com Financeiro')
-        : 'Sem Financeiro';
-      const linhas = itens.map((i, n) => {
+      const numeroExibido = p.numero || p.codigo_auxiliar || '';
+      const empresaFornecedora = nomeLoja(p.loja_fornecedora_id);
+      const empresaSolicitante = nomeLoja(p.loja_id);
+      const observacoes = p.observacao
+        || 'Informar o número do pedido na nota fiscal. Mercadoria sujeita à conferência no recebimento.';
+      const linhas = itens.length ? itens.map((i, n) => {
         const pct = total ? Math.round((Number(i.valor_total) || 0) / total * 100) : 0;
         return `<tr><td class="pc" style="text-align:center">${n + 1}</td>
 <td><span class="cod">${ui.esc(i.sku || '')}</span></td>
-<td><span class="cod">${ui.esc(eanPorSku.get(String(i.sku)) || '')}</span></td>
+<td><span class="cod">${ui.esc(i.ean || eanPorSku.get(String(i.sku)) || '')}</span></td>
 <td>${ui.esc(i.descricao || '')}</td>
-<td>${ui.esc(i.tipo || 'TRANSF.')}</td>
+<td>TRANSF.</td>
 <td>${ui.esc(i.unidade || 'UN')}</td>
 <td class="r">${num(i.quantidade)}</td>
 <td class="r">${brl(i.valor_de_custo_do_fornecedor)}</td>
 <td class="t">${brl(i.valor_total)}</td>
 <td class="pc">${pct}%</td></tr>`;
-      }).join('');
+      }).join('') : '<tr><td colspan="10" style="text-align:center;color:var(--mu)">Nenhum item no pedido.</td></tr>';
       const html = `<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -901,75 +880,63 @@ export async function render(raiz, ctx) {
 body{margin:0;background:#e9edf4;color:var(--tx);font:14px/1.4 "Segoe UI",Roboto,Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .bar{position:sticky;top:0;z-index:5;display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:10px;background:var(--az2)}
 .bar button{border:0;border-radius:6px;padding:8px 14px;font:600 13px "Segoe UI",Arial,sans-serif;cursor:pointer;background:var(--vd);color:#fff}
-.sheet{max-width:297mm;margin:16px auto;background:#fff;box-shadow:0 2px 14px rgba(20,30,60,.15);padding:8mm 10mm}
-header{display:grid;grid-template-columns:1fr 1.6fr auto;gap:14px;align-items:center;padding-bottom:8px;border-bottom:3px solid var(--az)}
-.logo b{display:block;font:800 30px/1 Georgia,serif;color:var(--az)}
-.logo span{display:block;margin-top:4px;font-weight:700;font-size:10.5px;letter-spacing:.3em;color:var(--vd)}
+.sheet{max-width:210mm;margin:0 auto;background:#fff;box-shadow:0 2px 14px rgba(20,30,60,.15);padding:18px 34px 34px}
+header{display:grid;grid-template-columns:1fr 1.35fr 1.3fr;gap:18px;align-items:start;padding-bottom:16px}
+.logo{padding-top:8px}
+.logo b{display:block;font:800 32px/1 Georgia,serif;color:var(--az)}
+.logo span{display:block;margin-top:5px;font-weight:700;font-size:10.5px;letter-spacing:.34em;color:var(--vd)}
 .tt{text-align:center}
-.tt h1{margin:0;font:700 22px Georgia,serif;letter-spacing:.16em;color:var(--az2)}
-.tt div{margin-top:4px;font-size:13px;color:var(--mu);display:flex;gap:8px;justify-content:center;align-items:center}
-.tt input{width:auto}
-.num{border:2px solid var(--az);border-radius:8px;overflow:hidden;min-width:150px;text-align:center}
-.num small{display:block;background:var(--az);color:#fff;padding:3px;font-size:11px}
-.num input{border:0;text-align:center;font:800 26px Georgia,serif;color:var(--az2);padding:4px;width:100%}
-h2{margin:12px 0 6px;padding:5px 10px;background:var(--zb);border-left:4px solid var(--vd);font-size:12px;letter-spacing:.06em;color:var(--az2)}
-.g{display:grid;gap:8px 12px;grid-template-columns:repeat(12,1fr)}
-.f{display:flex;flex-direction:column;gap:2px;min-width:0}
+.tt h1{margin:0;font:700 23px/1.12 Georgia,serif;letter-spacing:.14em;color:var(--az2)}
+.tt h1 span{display:block}
+.tt div{margin-top:7px;font-size:12.5px;color:var(--mu);display:flex;gap:8px;justify-content:center;align-items:center}
+.tt input{width:128px;text-align:center;padding:4px 8px}
+.num{border:2px solid var(--az);border-radius:8px;overflow:hidden;text-align:center;background:#fff}
+.num small{display:block;background:var(--az);color:#fff;padding:3px;font-size:11px;font-weight:700;letter-spacing:.04em}
+.num input{border:0;text-align:center;font:800 24px Georgia,serif;color:var(--az2);padding:7px 4px;width:100%}
+.empresas{display:grid;grid-template-columns:1fr 1fr;gap:54px}
+h2{margin:14px 0 7px;padding:6px 10px;background:var(--zb);border-left:4px solid var(--vd);font-size:12px;letter-spacing:.06em;color:var(--az2)}
+.f{display:flex;flex-direction:column;gap:3px;min-width:0}
 .f label{font-size:11px;color:var(--mu)}
-input,textarea{width:100%;border:1px solid var(--ln);border-radius:4px;padding:6px 8px;font:inherit;background:#fff;color:var(--tx)}
-textarea{resize:none;min-height:70px}
-.c3{grid-column:span 3}.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c8{grid-column:span 8}
-table{width:100%;border-collapse:collapse;font-size:12.5px}
-th{background:var(--az);color:#fff;text-align:left;padding:8px 5px;font-weight:600}
+input,textarea{width:100%;border:1px solid var(--ln);border-radius:4px;padding:7px 9px;font:inherit;background:#fff;color:var(--tx)}
+textarea{resize:none;min-height:76px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{background:var(--az);color:#fff;text-align:left;padding:9px 5px;font-weight:600;line-height:1.15}
 th.r,td.r{text-align:right}
-td{border-bottom:1px solid var(--ln);padding:5px;vertical-align:top}
+td{border-bottom:1px solid var(--ln);padding:7px 5px;vertical-align:top}
 tbody tr:nth-child(even){background:var(--zb)}
 td .cod{font-size:11px;color:var(--mu);white-space:nowrap}
 td.t{font-weight:600;text-align:right;white-space:nowrap}
 td.pc{color:var(--mu);text-align:right;white-space:nowrap;padding-right:6px}
-.bot{display:grid;grid-template-columns:1.3fr 1fr;gap:16px;margin-top:12px;align-items:start}
+.bot{display:grid;grid-template-columns:1.08fr .92fr;gap:18px;margin-top:14px;align-items:start}
 .tot{border:2px solid var(--az);border-radius:8px;overflow:hidden}
-.tot div{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 12px;border-bottom:1px solid var(--ln)}
-.tot input{width:110px;text-align:right}
-.tot .gt{background:var(--az);color:#fff;border:0;font-size:12px}
-.tot .gt b{font:800 23px Georgia,serif}
-.ass{display:grid;grid-template-columns:repeat(3,1fr);gap:26px;margin-top:40px;text-align:center;font-size:11.5px;color:var(--mu)}
-.ass div{border-top:1px solid var(--tx);padding-top:4px}
-@media(max-width:700px){.sheet{padding:14px}.c3,.c4,.c5,.c6,.c8{grid-column:span 12}.bot,header{grid-template-columns:1fr}table{display:block;overflow-x:auto}}
-@media print{@page{size:A4 landscape;margin:8mm}body{background:#fff}.bar{display:none!important}.sheet{box-shadow:none;margin:0;padding:0;max-width:none}
-input,textarea{border:0!important;padding:1px 0!important;background:transparent!important;appearance:none;-webkit-appearance:none}
+.tot div{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 12px;border-bottom:1px solid var(--ln)}
+.tot input{width:110px;text-align:right;padding:5px 8px}
+.tot .gt{background:var(--az);color:#fff;border:0;font-size:12px;padding:9px 12px}
+.tot .gt b{font:800 23px Georgia,serif;white-space:nowrap}
+.ass{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin-top:72px;text-align:center;font-size:11.5px;color:var(--mu)}
+.ass div{border-top:1px solid var(--tx);padding-top:5px}
+@media(max-width:760px){.sheet{padding:16px}.empresas,.bot,header{grid-template-columns:1fr}.empresas{gap:0}table{display:block;overflow-x:auto}.ass{gap:14px}}
+@media print{@page{size:A4 portrait;margin:8mm}body{background:#fff}.bar{display:none!important}.sheet{box-shadow:none;margin:0;padding:0;max-width:none}
 tr{break-inside:avoid}}
 </style></head><body>
 <div class="bar"><button onclick="window.print()">Imprimir / Salvar PDF</button></div>
 <main class="sheet">
 <header>
 <div class="logo"><b>Claeck</b><span>SUPERMERCADOS</span></div>
-<div class="tt"><h1>PEDIDO DE TRANSFERÊNCIA</h1><div><label>Data do pedido</label><input value="${ui.dataBR(p.data_pedido)}" readonly></div></div>
+<div class="tt"><h1><span>PEDIDO DE</span><span>TRANSFERÊNCIA</span></h1><div><label>Data do pedido</label><input value="${ui.dataBR(p.data_pedido)}" readonly></div></div>
 <div class="num"><small>Nº PEDIDO</small><input value="${ui.esc(numeroExibido)}" readonly aria-label="Número do pedido"></div>
 </header>
-<h2>EMPRESA FORNECEDORA</h2>
-<div class="g">
-<div class="f c6"><label>Empresa</label><input value="${ui.esc(forn)}" readonly></div>
-<div class="f c3"><label>CNPJ</label><input value="${ui.esc(fmtCnpj(lojaFornecedora.cnpj_cpf))}" readonly></div>
-</div>
-<h2>EMPRESA SOLICITANTE</h2>
-<div class="g">
-<div class="f c4"><label>Empresa</label><input value="${ui.esc(loja.nome || (p.loja_id ? nomeLoja(p.loja_id) : ''))}" readonly></div>
-<div class="f c3"><label>CNPJ</label><input value="${ui.esc(fmtCnpj(loja.cnpj_cpf))}" readonly></div>
-<div class="f c5"><label>Endereço de entrega</label><input value="${ui.esc(endereco)}" readonly></div>
-</div>
-<h2>CONDIÇÕES COMERCIAIS</h2>
-<div class="g">
-<div class="f c4"><label>Forma de pagamento</label><input value="${ui.esc(forma)}" readonly></div>
-<div class="f c8"><label>Observações</label><input value="${ui.esc(p.observacao || '')}" readonly></div>
+<div class="empresas">
+<section><h2>EMPRESA FORNECEDORA</h2><div class="f"><label>Empresa</label><input value="${ui.esc(empresaFornecedora)}" readonly></div></section>
+<section><h2>EMPRESA SOLICITANTE</h2><div class="f"><label>Empresa</label><input value="${ui.esc(empresaSolicitante)}" readonly></div></section>
 </div>
 <h2>ITENS DO PEDIDO</h2>
 <table>
-<thead><tr><th style="width:26px">#</th><th style="width:70px">SKU</th><th style="width:115px">EAN</th><th>Descrição do produto</th><th style="width:62px">TIPO</th><th style="width:44px">Und</th><th class="r" style="width:56px">Qtde</th><th class="r" style="width:84px">Unit. (R$)</th><th class="r" style="width:96px">Total (R$)</th><th class="r" style="width:52px">% pedido</th></tr></thead>
+<thead><tr><th style="width:24px">#</th><th style="width:58px">SKU</th><th style="width:104px">EAN</th><th>Descrição do produto</th><th style="width:58px">TIPO</th><th style="width:36px">Und</th><th class="r" style="width:42px">Qtde</th><th class="r" style="width:76px">Unit. (R$)</th><th class="r" style="width:84px">Total (R$)</th><th class="r" style="width:42px">%<br>pedido</th></tr></thead>
 <tbody>${linhas}</tbody>
 </table>
 <div class="bot">
-<div class="f"><label>Observações gerais</label><textarea rows="4" readonly>Informar o número do pedido na nota fiscal. Mercadoria sujeita à conferência no recebimento.</textarea></div>
+<div class="f"><label>Observações gerais</label><textarea rows="4" readonly>${ui.esc(observacoes)}</textarea></div>
 <div class="tot">
 <div><span>Itens / volume</span><b>${itens.length} ${itens.length === 1 ? 'item' : 'itens'} · ${num(totalUn)} un</b></div>
 <div><span>Subtotal</span><b>${brl(total)}</b></div>
