@@ -1,6 +1,6 @@
 // Pedidos de transferência: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261217h';
-import * as ui from '../ui.js?v=20261217h';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261218a';
+import * as ui from '../ui.js?v=20261218a';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -852,7 +852,7 @@ export async function render(raiz, ctx) {
       const eanPorSku = new Map((prods || []).map((x) => [String(x.sku), x.ean]));
       const total = itens.reduce((a, i) => a + (Number(i.valor_total) || 0), 0);
       const totalUn = itens.reduce((a, i) => a + (Number(i.quantidade) || 0), 0);
-      const numeroExibido = p.numero || p.codigo_auxiliar || '';
+      const numeroExibido = p.codigo_auxiliar || p.numero || '';
       const empresaFornecedora = nomeLoja(p.loja_fornecedora_id);
       const empresaSolicitante = nomeLoja(p.loja_id);
       const observacoes = p.observacao
