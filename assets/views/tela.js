@@ -1,6 +1,7 @@
 // Pedidos de transferência: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261218b';
-import * as ui from '../ui.js?v=20261218b';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261218c';
+import * as ui from '../ui.js?v=20261218c';
+import { montar as montarRupturas } from './rupturas.js?v=20261218c';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -52,6 +53,7 @@ export async function render(raiz, ctx) {
   raiz.innerHTML = `
     <div class="abas" id="abas">
       <button type="button" class="aba aba-ativa" data-aba="pedidos">Pedidos</button>
+      <button type="button" class="aba" data-aba="rupturas">Maiores QTD's Rupturas</button>
       <button type="button" class="aba" data-aba="novo" id="aba-novo" hidden>Novo Pedido</button>
     </div>
     <div id="painel-pedidos">
@@ -88,7 +90,8 @@ export async function render(raiz, ctx) {
 
     <div id="lista"></div>
     </div>
-    <div id="painel-novo" hidden></div>`;
+    <div id="painel-novo" hidden></div>
+    <div id="painel-rupturas" hidden></div>`;
 
   const lista = raiz.querySelector('#lista');
 
@@ -98,6 +101,8 @@ export async function render(raiz, ctx) {
     }
     raiz.querySelector('#painel-pedidos').hidden = nome !== 'pedidos';
     raiz.querySelector('#painel-novo').hidden = nome !== 'novo';
+    raiz.querySelector('#painel-rupturas').hidden = nome !== 'rupturas';
+    if (nome === 'rupturas') montarRupturas(raiz.querySelector('#painel-rupturas'));
   }
   for (const b of raiz.querySelectorAll('#abas .aba')) {
     b.addEventListener('click', () => mostrarAba(b.dataset.aba));

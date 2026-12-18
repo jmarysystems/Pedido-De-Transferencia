@@ -436,3 +436,19 @@ input[type="checkbox"], input[type="radio"] { width: auto; }
 .aba { background: transparent; border: 0; border-bottom: 3px solid transparent; padding: 10px 18px; font-size: 15px; font-weight: 600; color: #5b6b80; cursor: pointer; }
 .aba:hover { color: var(--azul); }
 .aba-ativa { color: var(--azul); border-bottom-color: var(--azul); }
+
+/* Aba Maiores QTD's Rupturas */
+.rup-pilulas { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 14px; }
+.rup-pilula-on { background: var(--azul); color: #fff; border-color: var(--azul); }
+.rup-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.rup-kpi { background: #f4f8fd; border: 1px solid var(--borda); border-left: 4px solid var(--azul); border-radius: 10px; padding: 10px 14px; }
+.rup-kpi-r { border-left-color: var(--vermelho); }
+.rup-kpi span { display: block; font-size: 12px; color: var(--texto-suave); text-transform: uppercase; letter-spacing: .3px; }
+.rup-kpi b { font-size: 22px; color: var(--azul-escuro); }
+.rup-rolagem { max-height: 65vh; overflow: auto; }
+.rup-rolagem thead th { position: sticky; top: 0; z-index: 1; }
+.rup-ok { color: var(--verde); font-weight: 600; }
+.rup-zero { color: var(--laranja); font-weight: 700; }
+.rup-neg { color: var(--vermelho); font-weight: 700; }
+.rup-nc { color: #94a3b8; font-size: 12px; }
+td.num, th.num { text-align: right; white-space: nowrap; }
