@@ -1,6 +1,6 @@
 // Pedidos de transferência: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261217e';
-import * as ui from '../ui.js?v=20261217e';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261217f';
+import * as ui from '../ui.js?v=20261217f';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -27,6 +27,10 @@ const LOJAS = [
   { valor: 'e7b34df9-e875-416b-af68-3d63ef3302f2', rotulo: 'LOJA 04 - ARACAPÉ' },
 ];
 const nomeLoja = (id) => (LOJAS.find((l) => l.valor === id) || {}).rotulo || '';
+
+// Campo uuid vazio/inválido (ex.: a string "undefined") vira null, nunca vai ao banco.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const uuidOuNull = (v) => (typeof v === 'string' && UUID_RE.test(v.trim()) ? v.trim() : null);
 
 const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const num = (v) => Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
@@ -350,8 +354,8 @@ export async function render(raiz, ctx) {
           nota_fiscal_em: d.nota_fiscal ? new Date().toISOString() : null,
           recebimento: d.recebimento || 'nao',
           observacao: d.observacao || null,
-          loja_id: d.loja_id || null,
-          loja_fornecedora_id: d.loja_fornecedora_id || null,
+          loja_id: uuidOuNull(d.loja_id),
+          loja_fornecedora_id: uuidOuNull(d.loja_fornecedora_id),
         });
 
         for (const id of removidos) {
@@ -375,7 +379,7 @@ export async function render(raiz, ctx) {
               ? null : Number(i.valor_de_custo_nf),
           };
           if (i.id) await sb.from('transferencia_itens').update(dados).eq('id', i.id);
-          else await sb.from('transferencia_itens').insert({ ...dados, pedido_id: p.id });
+          else await sb.from('transferencia_itens').insert({ ...dados, pedido_id: uuidOuNull(p.id) });
         }
 
         fechar();
@@ -450,12 +454,10 @@ export async function render(raiz, ctx) {
                 <input id="busca-sku" placeholder="Digite o SKU ou EAN" autocomplete="off"></label>
               <label class="campo"><span>Descrição do Produto</span>
                 <input id="busca-descricao" placeholder="Digite a descrição do produto" autocomplete="off"></label>
-              <label class="campo"><span>Código do Produto Por Fornecedor</span>
-                <input id="busca-codigo-fornecedor" placeholder="Código interno do fornecedor" autocomplete="off"></label>
             </div>
             <p class="sub" id="produtos-info">Digite o SKU/EAN ou a descrição para consultar.</p>
             <div class="tabela-rolagem"><table id="tabela-produtos">
-              <thead><tr><th>SKU</th><th>EAN</th><th>Código do Produto Por Fornecedor</th><th>Descrição</th>
+              <thead><tr><th>SKU</th><th>EAN</th><th>Descrição</th>
                 <th>Valor Unitário</th><th>Quantidade</th><th class="num">Subtotal</th><th></th></tr></thead>
               <tbody></tbody>
             </table></div>
@@ -467,10 +469,10 @@ export async function render(raiz, ctx) {
                 
               </div>
               <div class="tabela-rolagem"><table id="tabela-itens-novo">
-                <thead><tr><th>SKU</th><th>EAN</th><th>Código do Produto Por Fornecedor</th><th>Descrição</th><th>QTD Pedido</th>
+                <thead><tr><th>SKU</th><th>EAN</th><th>Descrição</th><th>QTD Pedido</th>
                   <th>UN Pedido</th><th>CUSTO Pedido</th><th>TIPO</th><th class="num">Total</th><th></th></tr></thead>
                 <tbody></tbody>
-                <tfoot><tr><th colspan="8">Total do pedido</th>
+                <tfoot><tr><th colspan="7">Total do pedido</th>
                   <th class="num" id="total-novo">—</th><th></th></tr></tfoot>
               </table></div>
             </div>
@@ -501,9 +503,9 @@ export async function render(raiz, ctx) {
           <div class="cartao">
             <div class="cartao-topo"><h2>Arquivo</h2></div>
             <div class="grade grade-2">
-              <label class="campo" style="grid-column:1 / 4"><span>PDF do Vendedor</span>
+              <label class="campo" style="grid-column:1 / 4"><span>Arquivo Solicitante</span>
                 <input name="pdf_vendedor" value="${ui.esc(pedidoEditar?.pdf_vendedor || '')}"
-                  placeholder="Endereço do PDF do vendedor"></label>
+                  placeholder="Endereço do Arquivo Solicitante"></label>
             </div>
           </div>
         </div>
@@ -552,7 +554,6 @@ export async function render(raiz, ctx) {
         <tr data-i="${idx}">
           <td>${ui.esc(i.sku || '')}</td>
           <td>${ui.esc(i.ean || '')}</td>
-          <td>${ui.esc(i.codigo_produto_fornecedor || '')}</td>
           <td>${ui.esc(i.descricao || '')}</td>
           <td><input data-campo="quantidade" type="number" step="0.001"
                      value="${i.quantidade ?? ''}" style="width:80px"></td>
@@ -563,7 +564,7 @@ export async function render(raiz, ctx) {
           <td class="num">${brl(i.valor_total)}</td>
           <td><button type="button" class="botao-pequeno botao-perigo"
                      data-remover-item="${idx}">×</button></td>
-        </tr>`).join('') || '<tr><td colspan="10">Nenhum item. Adicione pela aba Produtos.</td></tr>';
+        </tr>`).join('') || '<tr><td colspan="9">Nenhum item. Adicione pela aba Produtos.</td></tr>';
 
       for (const input of tbody.querySelectorAll('[data-campo]')) {
         input.addEventListener('input', () => {
@@ -572,7 +573,7 @@ export async function render(raiz, ctx) {
           itens[idx][campo] = ['quantidade', 'valor_de_custo_do_fornecedor'].includes(campo)
             ? (input.value === '' ? null : Number(input.value)) : input.value;
           recalcular();
-          const cel = input.closest('tr').querySelectorAll('td')[8];
+          const cel = input.closest('tr').querySelectorAll('td')[7];
           if (cel) cel.textContent = brl(itens[idx].valor_total);
         });
       }
@@ -613,7 +614,6 @@ export async function render(raiz, ctx) {
     // ------------------------------------------------- aba Produtos
     const buscaSku = corpo.querySelector('#busca-sku');
     const buscaDescricao = corpo.querySelector('#busca-descricao');
-    const buscaCodigoFornecedor = corpo.querySelector('#busca-codigo-fornecedor');
     const tbodyProdutos = corpo.querySelector('#tabela-produtos tbody');
     const infoProdutos = corpo.querySelector('#produtos-info');
     let timerBusca = null;
@@ -621,44 +621,32 @@ export async function render(raiz, ctx) {
     async function consultarProdutos() {
       const sku = buscaSku.value.trim();
       const descricao = buscaDescricao.value.trim();
-      const codigoFornecedor = buscaCodigoFornecedor.value.trim();
-      if (!sku && descricao.length < 3 && !codigoFornecedor) {
+      if (!sku && descricao.length < 3) {
         tbodyProdutos.innerHTML = '';
         infoProdutos.textContent = 'Digite o SKU/EAN ou a descrição para consultar.';
         return;
       }
       infoProdutos.textContent = 'Consultando…';
       let produtos;
-      if (codigoFornecedor) {
-        // Código Interno do Fornecedor fica em preco_tabelado.codigo_fornecedor
-        const { data, error } = await sb.from('preco_tabelado')
-          .select('codigo_fornecedor, produtos!inner(sku, ean, descricao)')
-          .eq('codigo_fornecedor', codigoFornecedor).limit(50);
+      if (sku) {
+        const { data, error } = await sb.from('produtos')
+          .select('sku, ean, descricao').or(`sku.eq.${sku},ean.eq.${sku}`).limit(50);
         if (error) { infoProdutos.textContent = error.message; return; }
-        produtos = (data || []).map((r) => ({
-          ...r.produtos, codigo_produto_fornecedor: r.codigo_fornecedor,
-        }));
+        produtos = data || [];
       } else {
-        if (sku) {
-          const { data, error } = await sb.from('produtos')
-            .select('sku, ean, descricao').or(`sku.eq.${sku},ean.eq.${sku}`).limit(50);
-          if (error) { infoProdutos.textContent = error.message; return; }
-          produtos = data || [];
-        } else {
-          // descrição: primeiro os que começam com o termo, depois palavra inteira
-          const [inicio, meio] = await Promise.all([
-            sb.from('produtos').select('sku, ean, descricao')
-              .ilike('descricao', `${descricao}%`).order('descricao').limit(50),
-            sb.from('produtos').select('sku, ean, descricao')
-              .ilike('descricao', `% ${descricao}%`).order('descricao').limit(50),
-          ]);
-          if (inicio.error || meio.error) {
-            infoProdutos.textContent = (inicio.error || meio.error).message; return;
-          }
-          const vistos = new Set();
-          produtos = [...(inicio.data || []), ...(meio.data || [])]
-            .filter((p) => !vistos.has(p.sku) && vistos.add(p.sku)).slice(0, 50);
+        // descrição: primeiro os que começam com o termo, depois palavra inteira
+        const [inicio, meio] = await Promise.all([
+          sb.from('produtos').select('sku, ean, descricao')
+            .ilike('descricao', `${descricao}%`).order('descricao').limit(50),
+          sb.from('produtos').select('sku, ean, descricao')
+            .ilike('descricao', `% ${descricao}%`).order('descricao').limit(50),
+        ]);
+        if (inicio.error || meio.error) {
+          infoProdutos.textContent = (inicio.error || meio.error).message; return;
         }
+        const vistos = new Set();
+        produtos = [...(inicio.data || []), ...(meio.data || [])]
+          .filter((p) => !vistos.has(p.sku) && vistos.add(p.sku)).slice(0, 50);
       }
       infoProdutos.textContent = produtos.length
         ? `${produtos.length} produto(s) encontrado(s). Informe valor unitário e quantidade e clique em Adicionar.`
@@ -667,7 +655,6 @@ export async function render(raiz, ctx) {
         <tr data-i="${idx}">
           <td class="mono">${ui.esc(p.sku || '')}</td>
           <td class="mono">${ui.esc(p.ean || '')}</td>
-          <td class="mono">${ui.esc(p.codigo_produto_fornecedor || '')}</td>
           <td>${ui.esc(p.descricao || '')}</td>
           <td><input data-prod="valor" type="number" step="0.01" min="0" value="0" style="width:100px"></td>
           <td><input data-prod="quantidade" type="number" step="0.001" min="0" value="1" style="width:80px"></td>
@@ -692,7 +679,7 @@ export async function render(raiz, ctx) {
           const qtd = Number(tr.querySelector('[data-prod="quantidade"]').value) || 0;
           if (qtd <= 0) { ui.toast('Informe a quantidade.', 'erro'); return; }
           itens.push({
-            sku: p.sku, ean: p.ean, codigo_produto_fornecedor: p.codigo_produto_fornecedor || null,
+            sku: p.sku, ean: p.ean,
             descricao: p.descricao, quantidade: qtd, unidade: 'UN',
             valor_de_custo_do_fornecedor: valor, tipo: 'TRANSF.',
           });
@@ -701,7 +688,7 @@ export async function render(raiz, ctx) {
         });
       }
     }
-    for (const campo of [buscaSku, buscaDescricao, buscaCodigoFornecedor]) {
+    for (const campo of [buscaSku, buscaDescricao]) {
       campo.addEventListener('input', () => {
         clearTimeout(timerBusca);
         timerBusca = setTimeout(consultarProdutos, 400);
@@ -711,8 +698,8 @@ export async function render(raiz, ctx) {
     corpo.querySelector('#form-novo').addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const d = ui.dadosDoForm(ev.target);
-      if (!d.loja_id) { ui.toast('Selecione a Empresa Solicitante.', 'erro'); return; }
-      if (!d.loja_fornecedora_id) { ui.toast('Selecione a Empresa Fornecedora.', 'erro'); return; }
+      if (!uuidOuNull(d.loja_id)) { ui.toast('Selecione a Empresa Solicitante.', 'erro'); return; }
+      if (!uuidOuNull(d.loja_fornecedora_id)) { ui.toast('Selecione a Empresa Fornecedora.', 'erro'); return; }
       if (d.loja_id === d.loja_fornecedora_id) {
         ui.toast('A Empresa Fornecedora não pode ser a mesma da Empresa Solicitante.', 'erro'); return;
       }
@@ -725,15 +712,15 @@ export async function render(raiz, ctx) {
       try {
         const dadosPedido = {
           numero: d.numero,
-          fornecedor_id: pedidoEditar?.fornecedor_id || null,
+          fornecedor_id: null,
           valor_total: recalcular(),
           data_pedido: d.data_pedido || hoje,
           status: 'gerado',
           recebimento: 'nao',
           observacao: d.observacao || null,
-          criado_por: pedidoEditar?.criado_por || ctx.perfil?.id || null,
-          loja_id: d.loja_id || null,
-          loja_fornecedora_id: d.loja_fornecedora_id || null,
+          criado_por: uuidOuNull(pedidoEditar?.criado_por) || uuidOuNull(ctx.perfil?.id),
+          loja_id: uuidOuNull(d.loja_id),
+          loja_fornecedora_id: uuidOuNull(d.loja_fornecedora_id),
           com_financeiro: d.com_financeiro === 'com',
           forma_pagamento: d.com_financeiro === 'com' ? (d.forma_pagamento || null) : null,
           prazo: d.com_financeiro === 'com' ? (d.prazo || null) : null,
@@ -744,18 +731,20 @@ export async function render(raiz, ctx) {
         let pedido;
         if (pedidoEditar) {
           pedido = await atualizar('transferencias_geradas', pedidoEditar.id, dadosPedido);
-          await sb.from('transferencia_itens').delete().eq('pedido_id', pedido.id);
+          await sb.from('transferencia_itens').delete().eq('pedido_id', uuidOuNull(pedido?.id));
         } else {
           pedido = await criar('transferencias_geradas', dadosPedido);
         }
+        const pedidoId = uuidOuNull(pedido?.id);
+        if (!pedidoId) throw new Error('O pedido foi salvo sem identificador. Recarregue e confira antes de tentar de novo.');
         const { error } = await sb.from('transferencia_itens').insert(validos.map((i) => ({
-          pedido_id: pedido.id,
+          pedido_id: pedidoId,
           sku: i.sku || null,
           descricao: i.descricao,
           quantidade: Number(i.quantidade) || 0,
           unidade: i.unidade || 'UN',
           valor_de_custo_do_fornecedor: Number(i.valor_de_custo_do_fornecedor) || 0,
-          codigo_produto_fornecedor: i.codigo_produto_fornecedor || null,
+          codigo_produto_fornecedor: null,
           tipo: 'TRANSF.',
         })));
         if (error) throw new Error(error.message);
@@ -889,7 +878,6 @@ export async function render(raiz, ctx) {
         return `<tr><td class="pc" style="text-align:center">${n + 1}</td>
 <td><span class="cod">${ui.esc(i.sku || '')}</span></td>
 <td><span class="cod">${ui.esc(eanPorSku.get(String(i.sku)) || '')}</span></td>
-<td><span class="cod">${ui.esc(i.codigo_produto_fornecedor || '')}</span></td>
 <td>${ui.esc(i.descricao || '')}</td>
 <td>${ui.esc(i.tipo || 'TRANSF.')}</td>
 <td>${ui.esc(i.unidade || 'UN')}</td>
@@ -972,7 +960,7 @@ tr{break-inside:avoid}}
 </div>
 <h2>ITENS DO PEDIDO</h2>
 <table>
-<thead><tr><th style="width:26px">#</th><th style="width:70px">SKU</th><th style="width:115px">EAN</th><th style="width:130px">CÓDIGO INTERNO FORNECEDOR</th><th>Descrição do produto</th><th style="width:62px">TIPO</th><th style="width:44px">Und</th><th class="r" style="width:56px">Qtde</th><th class="r" style="width:84px">Unit. (R$)</th><th class="r" style="width:96px">Total (R$)</th><th class="r" style="width:52px">% pedido</th></tr></thead>
+<thead><tr><th style="width:26px">#</th><th style="width:70px">SKU</th><th style="width:115px">EAN</th><th>Descrição do produto</th><th style="width:62px">TIPO</th><th style="width:44px">Und</th><th class="r" style="width:56px">Qtde</th><th class="r" style="width:84px">Unit. (R$)</th><th class="r" style="width:96px">Total (R$)</th><th class="r" style="width:52px">% pedido</th></tr></thead>
 <tbody>${linhas}</tbody>
 </table>
 <div class="bot">
