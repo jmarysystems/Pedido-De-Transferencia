@@ -1,7 +1,7 @@
 // Aba "Maiores QTD's Rupturas": top 100 de maior estoque de uma loja que estão em ruptura em outra loja.
 // Dados vêm da função relatorio_maiores_rupturas (já exclui HORTIFRUTI e ARMARINHO).
-import { rpc } from '../api.js?v=20261218c';
-import * as ui from '../ui.js?v=20261218c';
+import { rpc } from '../api.js?v=20261218d';
+import * as ui from '../ui.js?v=20261218d';
 
 const LOJAS = ['LOJA 01 - JERUSALEM', 'LOJA 02 - SANTANA', 'LOJA 03 - FLUMINENSE', 'LOJA 04 - ARACAPÉ'];
 const CURTO = ['LOJA 01', 'LOJA 02', 'LOJA 03', 'LOJA 04'];
@@ -16,36 +16,24 @@ function celula(v) {
   return `<span class="rup-ok">${fmt(v)}</span>`;
 }
 
+// Chamada ao abrir a tela e a cada clique na aba: monta a interface uma vez e recarrega os dados do Supabase.
 export async function montar(painel) {
-  if (painel.dataset.pronto === '1') return;
-  painel.innerHTML = '<div class="carregando">Carregando relatório…</div>';
+  if (!painel._rup) painel._rup = construir(painel);
+  await painel._rup.atualizar();
+}
 
-  let linhas;
-  try {
-    linhas = await rpc('relatorio_maiores_rupturas');
-  } catch (erro) {
-    painel.innerHTML = `<div class="cartao"><h2>Não foi possível carregar</h2>
-      <p class="sub">${ui.esc(erro.message)}</p>
-      <button type="button" class="botao-pequeno" id="rup-tentar">Tentar novamente</button></div>`;
-    painel.querySelector('#rup-tentar').addEventListener('click', () => montar(painel));
-    return;
-  }
-  painel.dataset.pronto = '1';
-
-  // listas[x-y] = produtos (índices 0..3 das lojas), já ordenados do maior para o menor estoque.
-  const listas = {};
-  for (const r of linhas || []) {
-    const [x, y, sku, desc, cat, e1, e2, e3, e4] = r;
-    (listas[`${x - 1}-${y - 1}`] ||= []).push({ sku, desc, cat, e: [e1, e2, e3, e4] });
-  }
-
+function construir(painel) {
+  let listas = {};
+  let carregando = false;
   let X = 0;
   let Y = 1;
   const destinos = (x) => [0, 1, 2, 3].filter((i) => i !== x);
 
   painel.innerHTML = `
     <div class="cartao">
-      <div class="cartao-topo"><h2>Maiores QTD's Rupturas</h2></div>
+      <div class="cartao-topo"><h2>Maiores QTD's Rupturas</h2>
+        <div class="linha-acoes"><span class="sub" id="rup-status" style="margin:0">Carregando…</span>
+          <button type="button" class="botao-pequeno" id="rup-atualizar">Atualizar agora</button></div></div>
       <p class="sub">Top 100 produtos de maior estoque na loja de origem que estão em ruptura (estoque zerado ou negativo)
         na loja comparada. Não considera as categorias HORTIFRUTI e ARMARINHO.</p>
       <div class="abas" id="rup-lojas" style="margin-bottom:10px"></div>
@@ -92,10 +80,11 @@ export async function montar(painel) {
       <div class="rup-kpi rup-kpi-r"><span>Negativos em ${CURTO[Y]}</span><b>${neg}</b></div>`;
 
     const sel = q('#rup-cat');
+    const catAnterior = sel.value;
     const cats = [...new Set(L.map((p) => p.cat))].sort();
     sel.innerHTML = '<option value="">Todas</option>'
       + cats.map((c) => `<option value="${ui.esc(c)}">${ui.esc(c || 'SEM CATEGORIA')}</option>`).join('');
-    if (redefinirFiltros) { q('#rup-busca').value = ''; sel.value = ''; }
+    if (redefinirFiltros) { q('#rup-busca').value = ''; sel.value = ''; } else if (cats.includes(catAnterior)) { sel.value = catAnterior; }
 
     const outros = destinos(X).filter((i) => i !== Y);
     q('#rup-thead').innerHTML = `<tr><th>#</th><th>Código</th><th>Descrição</th><th>Categoria</th>
@@ -141,5 +130,37 @@ export async function montar(painel) {
     a.click();
   });
 
-  desenhar(true);
+  const status = (texto, erro = false) => {
+    const el = q('#rup-status');
+    el.textContent = texto;
+    el.style.color = erro ? 'var(--vermelho)' : '';
+  };
+
+  // Busca os dados no Supabase. Se já houver dados na tela, mantém visão, loja e filtros escolhidos.
+  async function atualizar() {
+    if (carregando) return;
+    carregando = true;
+    const jaTinha = Object.keys(listas).length > 0;
+    status('Atualizando…');
+    q('#rup-atualizar').disabled = true;
+    try {
+      const linhas = await rpc('relatorio_maiores_rupturas');
+      const novas = {};
+      for (const r of linhas || []) {
+        const [x, y, sku, desc, cat, e1, e2, e3, e4] = r;
+        (novas[`${x - 1}-${y - 1}`] ||= []).push({ sku, desc, cat, e: [e1, e2, e3, e4] });
+      }
+      listas = novas;
+      desenhar(!jaTinha);
+      status(`Atualizado em ${new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'medium' })}`);
+    } catch (erro) {
+      status(jaTinha ? `Falha ao atualizar: ${erro.message} (exibindo dados anteriores)` : `Não foi possível carregar: ${erro.message}`, true);
+    } finally {
+      carregando = false;
+      q('#rup-atualizar').disabled = false;
+    }
+  }
+  q('#rup-atualizar').addEventListener('click', atualizar);
+
+  return { atualizar };
 }

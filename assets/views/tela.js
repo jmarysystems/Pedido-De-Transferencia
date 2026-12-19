@@ -1,7 +1,7 @@
 // Pedidos de transferência: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261218c';
-import * as ui from '../ui.js?v=20261218c';
-import { montar as montarRupturas } from './rupturas.js?v=20261218c';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261218d';
+import * as ui from '../ui.js?v=20261218d';
+import { montar as montarRupturas } from './rupturas.js?v=20261218d';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -94,6 +94,9 @@ export async function render(raiz, ctx) {
     <div id="painel-rupturas" hidden></div>`;
 
   const lista = raiz.querySelector('#lista');
+
+  // Relatório de rupturas carrega em segundo plano ao abrir a tela e atualiza a cada clique na aba.
+  montarRupturas(raiz.querySelector('#painel-rupturas'));
 
   function mostrarAba(nome) {
     for (const b of raiz.querySelectorAll('#abas .aba')) {
