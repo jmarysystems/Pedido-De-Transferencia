@@ -1,10 +1,64 @@
 // Aba "Maiores QTD's Rupturas": top 100 de maior estoque de uma loja que estão em ruptura em outra loja.
 // Dados vêm da função relatorio_maiores_rupturas (já exclui HORTIFRUTI, ARMARINHO, LOJA e PADARIA PRODUCAO).
-import { rpc } from '../api.js?v=20261219b';
-import * as ui from '../ui.js?v=20261219b';
+import { rpc, sb } from '../api.js?v=20261219d';
+import * as ui from '../ui.js?v=20261219d';
 
 const LOJAS = ['LOJA 01 - JERUSALEM', 'LOJA 02 - SANTANA', 'LOJA 03 - FLUMINENSE', 'LOJA 04 - ARACAPÉ'];
 const CURTO = ['LOJA 01', 'LOJA 02', 'LOJA 03', 'LOJA 04'];
+
+// Publicação do relatório externo (mesmo repositório temporário usado pelo sistema Produtos-Por-Estabelecimento).
+const REPO_TEMP = 'jmarysystems/temporario';
+const URL_TEMP = 'https://www.jmarysystems.com.br/temporario';
+const EXCLUIDAS = 'HORTIFRUTI, ARMARINHO, LOJA e PADARIA PRODUCAO';
+
+function base64UTF8(texto) {
+  const bytes = new TextEncoder().encode(texto);
+  let binario = '';
+  for (let i = 0; i < bytes.length; i += 8192) {
+    binario += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+  }
+  return btoa(binario);
+}
+
+function carimboData() {
+  const d = new Date();
+  const dois = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${dois(d.getMonth() + 1)}${dois(d.getDate())}-${dois(d.getHours())}${dois(d.getMinutes())}${dois(d.getSeconds())}`;
+}
+
+async function publicarTemporario(html, prefixo) {
+  const { data, error } = await sb.from('config_publicacao').select('github_token').eq('id', 1).maybeSingle();
+  if (error || !data || !data.github_token) {
+    throw new Error('Sem permissão ou token de publicação não configurado.');
+  }
+  const nome = `${prefixo}-${carimboData()}.html`;
+  const resposta = await fetch(`https://api.github.com/repos/${REPO_TEMP}/contents/${nome}`, {
+    method: 'PUT',
+    headers: {
+      Authorization: `Bearer ${data.github_token}`,
+      Accept: 'application/vnd.github+json',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ message: `Relatório ${nome}`, content: base64UTF8(html) }),
+  });
+  if (!resposta.ok) {
+    const erroGit = await resposta.json().catch(() => ({}));
+    throw new Error(erroGit.message || `GitHub ${resposta.status}`);
+  }
+  return `${URL_TEMP}/${nome}`;
+}
+
+async function esperarPublicacao(url) {
+  const limite = Date.now() + 180000;
+  while (Date.now() < limite) {
+    try {
+      const r = await fetch(`${url}?v=${Date.now()}`, { cache: 'no-store' });
+      if (r.ok) return true;
+    } catch (e) { /* ainda publicando */ }
+    await new Promise((ok) => { setTimeout(ok, 5000); });
+  }
+  return false;
+}
 
 const fmt = (v) => (v === null || v === undefined ? '—'
   : Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 3 }));
@@ -24,6 +78,7 @@ export async function montar(painel) {
 
 function construir(painel) {
   let listas = {};
+  let linhasBrutas = [];
   let carregando = false;
   let X = 0;
   let Y = 1;
@@ -33,9 +88,10 @@ function construir(painel) {
     <div class="cartao">
       <div class="cartao-topo"><h2>Maiores QTD's Rupturas</h2>
         <div class="linha-acoes"><span class="sub" id="rup-status" style="margin:0">Carregando…</span>
-          <button type="button" class="botao-pequeno" id="rup-atualizar">Atualizar agora</button></div></div>
+          <button type="button" class="botao-pequeno" id="rup-atualizar">Atualizar agora</button>
+          <button type="button" class="botao-pequeno" id="rup-externo">Gerar Externo</button></div></div>
       <p class="sub">Top 100 produtos de maior estoque na loja de origem que estão em ruptura (estoque zerado ou negativo)
-        na loja comparada. Não considera as categorias HORTIFRUTI, ARMARINHO, LOJA e PADARIA PRODUCAO.</p>
+        na loja comparada. Não considera as categorias ${EXCLUIDAS}.</p>
       <div class="abas" id="rup-lojas" style="margin-bottom:10px"></div>
       <div class="rup-pilulas" id="rup-comp"></div>
       <div class="rup-kpis" id="rup-kpis"></div>
@@ -151,6 +207,7 @@ function construir(painel) {
         (novas[`${x - 1}-${y - 1}`] ||= []).push({ sku, desc, cat, e: [e1, e2, e3, e4] });
       }
       listas = novas;
+      linhasBrutas = linhas || [];
       desenhar(!jaTinha);
       status(`Atualizado em ${new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'medium' })}`);
     } catch (erro) {
@@ -161,6 +218,35 @@ function construir(painel) {
     }
   }
   q('#rup-atualizar').addEventListener('click', atualizar);
+
+  // Gera um HTML independente com os dados atuais, publica no GitHub (temporario) e abre o link.
+  q('#rup-externo').addEventListener('click', async () => {
+    if (!linhasBrutas.length) { status('Aguarde o carregamento do relatório.', true); return; }
+    const botao = q('#rup-externo');
+    const aba = window.open('about:blank', '_blank');
+    if (aba) aba.document.write('<p style="font-family:system-ui;padding:24px">Gerando relatório externo…</p>');
+    botao.disabled = true;
+    try {
+      status('Gerando relatório externo…');
+      const modelo = await (await fetch(new URL('assets/views/rupturas-externo.html', location.href).href + `?v=${Date.now()}`)).text();
+      const gerado = new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+      const html = modelo
+        .replace('__DADOS__', () => JSON.stringify(linhasBrutas))
+        .replace('__GERADO__', () => gerado)
+        .replace('__EXCLUIDAS__', () => EXCLUIDAS);
+      status('Publicando no GitHub…');
+      const url = await publicarTemporario(html, 'maiores-rupturas');
+      status('Aguardando o link ficar disponível…');
+      const ok = await esperarPublicacao(url);
+      if (aba) aba.location.href = url;
+      status(ok ? `Relatório externo gerado: ${url}` : `Publicado, mas o link ainda está atualizando: ${url}`);
+    } catch (erro) {
+      if (aba) aba.close();
+      status(`Não foi possível gerar o externo: ${erro.message}`, true);
+    } finally {
+      botao.disabled = false;
+    }
+  });
 
   return { atualizar };
 }
