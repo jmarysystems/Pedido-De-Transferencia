@@ -1,7 +1,7 @@
 // Aba "Maiores QTD's Rupturas": top 100 de maior estoque de uma loja que estão em ruptura em outra loja.
-// Dados vêm da função relatorio_maiores_rupturas (já exclui HORTIFRUTI, ARMARINHO e LOJA).
-import { rpc } from '../api.js?v=20261219a';
-import * as ui from '../ui.js?v=20261219a';
+// Dados vêm da função relatorio_maiores_rupturas (já exclui HORTIFRUTI, ARMARINHO, LOJA e PADARIA PRODUCAO).
+import { rpc } from '../api.js?v=20261219b';
+import * as ui from '../ui.js?v=20261219b';
 
 const LOJAS = ['LOJA 01 - JERUSALEM', 'LOJA 02 - SANTANA', 'LOJA 03 - FLUMINENSE', 'LOJA 04 - ARACAPÉ'];
 const CURTO = ['LOJA 01', 'LOJA 02', 'LOJA 03', 'LOJA 04'];
@@ -35,7 +35,7 @@ function construir(painel) {
         <div class="linha-acoes"><span class="sub" id="rup-status" style="margin:0">Carregando…</span>
           <button type="button" class="botao-pequeno" id="rup-atualizar">Atualizar agora</button></div></div>
       <p class="sub">Top 100 produtos de maior estoque na loja de origem que estão em ruptura (estoque zerado ou negativo)
-        na loja comparada. Não considera as categorias HORTIFRUTI, ARMARINHO e LOJA.</p>
+        na loja comparada. Não considera as categorias HORTIFRUTI, ARMARINHO, LOJA e PADARIA PRODUCAO.</p>
       <div class="abas" id="rup-lojas" style="margin-bottom:10px"></div>
       <div class="rup-pilulas" id="rup-comp"></div>
       <div class="rup-kpis" id="rup-kpis"></div>

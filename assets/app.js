@@ -1,9 +1,9 @@
 // Shell: login, layout e rotas (Dashboard e Pedido de Transferência).
-import { sb, sair, sessao, meuPerfil, entrar, minhasPermissoes } from './api.js?v=20261219a';
-import { SISTEMA } from './config.js?v=20261219a';
-import * as ui from './ui.js?v=20261219a';
-import * as dashboard from './views/dashboard.js?v=20261219a';
-import * as tela from './views/tela.js?v=20261219a';
+import { sb, sair, sessao, meuPerfil, entrar, minhasPermissoes } from './api.js?v=20261219b';
+import { SISTEMA } from './config.js?v=20261219b';
+import * as ui from './ui.js?v=20261219b';
+import * as dashboard from './views/dashboard.js?v=20261219b';
+import * as tela from './views/tela.js?v=20261219b';
 
 const app = document.getElementById('app');
 let perfil = null;
