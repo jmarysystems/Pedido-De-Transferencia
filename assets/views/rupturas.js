@@ -1,7 +1,7 @@
 // Aba "Maiores QTD's Rupturas": top 100 de maior estoque de uma loja que estão em ruptura em outra loja.
 // Dados vêm da função relatorio_maiores_rupturas (já exclui HORTIFRUTI, ARMARINHO, LOJA e PADARIA PRODUCAO).
-import { rpc, sb } from '../api.js?v=20261219d';
-import * as ui from '../ui.js?v=20261219d';
+import { rpc, sb } from '../api.js?v=20261219e';
+import * as ui from '../ui.js?v=20261219e';
 
 const LOJAS = ['LOJA 01 - JERUSALEM', 'LOJA 02 - SANTANA', 'LOJA 03 - FLUMINENSE', 'LOJA 04 - ARACAPÉ'];
 const CURTO = ['LOJA 01', 'LOJA 02', 'LOJA 03', 'LOJA 04'];
@@ -70,13 +70,36 @@ function celula(v) {
   return `<span class="rup-ok">${fmt(v)}</span>`;
 }
 
+const CFG_MAIORES = {
+  rpc: 'relatorio_maiores_rupturas',
+  titulo: "Maiores QTD's Rupturas",
+  intro: 'Top 100 produtos de maior estoque na loja de origem que estão em ruptura (estoque zerado ou negativo) na loja comparada.',
+  prefixo: 'maiores-rupturas',
+  tituloExterno: 'Maiores Estoques x Ruptura nas Outras Lojas',
+  subExterno: 'Top 100 produtos com maior estoque na loja de origem que estão em ruptura na loja comparada',
+};
+
+const CFG_CURVA_A = {
+  rpc: 'relatorio_rupturas_curva_a',
+  titulo: 'Rupturas Curva A',
+  intro: 'Top 100 produtos da Curva A de maior estoque na loja de origem que estão em ruptura (estoque zerado ou negativo) na loja comparada.',
+  prefixo: 'rupturas-curva-a',
+  tituloExterno: 'Rupturas Curva A nas Outras Lojas',
+  subExterno: 'Top 100 produtos da Curva A com maior estoque na loja de origem que estão em ruptura na loja comparada',
+};
+
 // Chamada ao abrir a tela e a cada clique na aba: monta a interface uma vez e recarrega os dados do Supabase.
 export async function montar(painel) {
-  if (!painel._rup) painel._rup = construir(painel);
+  if (!painel._rup) painel._rup = construir(painel, CFG_MAIORES);
   await painel._rup.atualizar();
 }
 
-function construir(painel) {
+export async function montarCurvaA(painel) {
+  if (!painel._rup) painel._rup = construir(painel, CFG_CURVA_A);
+  await painel._rup.atualizar();
+}
+
+function construir(painel, cfg) {
   let listas = {};
   let linhasBrutas = [];
   let carregando = false;
@@ -86,12 +109,11 @@ function construir(painel) {
 
   painel.innerHTML = `
     <div class="cartao">
-      <div class="cartao-topo"><h2>Maiores QTD's Rupturas</h2>
+      <div class="cartao-topo"><h2>${cfg.titulo}</h2>
         <div class="linha-acoes"><span class="sub" id="rup-status" style="margin:0">Carregando…</span>
           <button type="button" class="botao-pequeno" id="rup-atualizar">Atualizar agora</button>
           <button type="button" class="botao-pequeno" id="rup-externo">Gerar Externo</button></div></div>
-      <p class="sub">Top 100 produtos de maior estoque na loja de origem que estão em ruptura (estoque zerado ou negativo)
-        na loja comparada. Não considera as categorias ${EXCLUIDAS}.</p>
+      <p class="sub">${cfg.intro} Não considera as categorias ${EXCLUIDAS}.</p>
       <div class="abas" id="rup-lojas" style="margin-bottom:10px"></div>
       <div class="rup-pilulas" id="rup-comp"></div>
       <div class="rup-kpis" id="rup-kpis"></div>
@@ -182,7 +204,7 @@ function construir(painel) {
       `"${String(c ?? '').replace(/"/g, '""').replace(/^(-?\d+)\.(\d+)$/, '$1,$2')}"`).join(';')).join('\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([`\ufeff${csv}`], { type: 'text/csv;charset=utf-8' }));
-    a.download = `maiores-rupturas_${CURTO[X]}_x_${CURTO[Y]}.csv`.replace(/ /g, '');
+    a.download = `${cfg.prefixo}_${CURTO[X]}_x_${CURTO[Y]}.csv`.replace(/ /g, '');
     a.click();
   });
 
@@ -200,7 +222,7 @@ function construir(painel) {
     status('Atualizando…');
     q('#rup-atualizar').disabled = true;
     try {
-      const linhas = await rpc('relatorio_maiores_rupturas');
+      const linhas = await rpc(cfg.rpc);
       const novas = {};
       for (const r of linhas || []) {
         const [x, y, sku, desc, cat, e1, e2, e3, e4] = r;
@@ -233,9 +255,11 @@ function construir(painel) {
       const html = modelo
         .replace('__DADOS__', () => JSON.stringify(linhasBrutas))
         .replace('__GERADO__', () => gerado)
-        .replace('__EXCLUIDAS__', () => EXCLUIDAS);
+        .replace('__EXCLUIDAS__', () => EXCLUIDAS)
+        .replace(/__TITULO__/g, () => cfg.tituloExterno)
+        .replace('__SUBTITULO__', () => cfg.subExterno);
       status('Publicando no GitHub…');
-      const url = await publicarTemporario(html, 'maiores-rupturas');
+      const url = await publicarTemporario(html, cfg.prefixo);
       status('Aguardando o link ficar disponível…');
       const ok = await esperarPublicacao(url);
       if (aba) aba.location.href = url;

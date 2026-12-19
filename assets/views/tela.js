@@ -1,7 +1,7 @@
 // Pedidos de transferência: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261219d';
-import * as ui from '../ui.js?v=20261219d';
-import { montar as montarRupturas } from './rupturas.js?v=20261219d';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261219e';
+import * as ui from '../ui.js?v=20261219e';
+import { montar as montarRupturas, montarCurvaA } from './rupturas.js?v=20261219e';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -54,6 +54,7 @@ export async function render(raiz, ctx) {
     <div class="abas" id="abas">
       <button type="button" class="aba aba-ativa" data-aba="pedidos">Pedidos</button>
       <button type="button" class="aba" data-aba="rupturas">Maiores QTD's Rupturas</button>
+      <button type="button" class="aba" data-aba="curvaa">Rupturas Curva A</button>
       <button type="button" class="aba" data-aba="novo" id="aba-novo" hidden>Novo Pedido</button>
     </div>
     <div id="painel-pedidos">
@@ -91,12 +92,14 @@ export async function render(raiz, ctx) {
     <div id="lista"></div>
     </div>
     <div id="painel-novo" hidden></div>
-    <div id="painel-rupturas" hidden></div>`;
+    <div id="painel-rupturas" hidden></div>
+    <div id="painel-curvaa" hidden></div>`;
 
   const lista = raiz.querySelector('#lista');
 
-  // Relatório de rupturas carrega em segundo plano ao abrir a tela e atualiza a cada clique na aba.
+  // Relatórios de rupturas carregam em segundo plano ao abrir a tela e atualizam a cada clique na aba.
   montarRupturas(raiz.querySelector('#painel-rupturas'));
+  montarCurvaA(raiz.querySelector('#painel-curvaa'));
 
   function mostrarAba(nome) {
     for (const b of raiz.querySelectorAll('#abas .aba')) {
@@ -105,7 +108,9 @@ export async function render(raiz, ctx) {
     raiz.querySelector('#painel-pedidos').hidden = nome !== 'pedidos';
     raiz.querySelector('#painel-novo').hidden = nome !== 'novo';
     raiz.querySelector('#painel-rupturas').hidden = nome !== 'rupturas';
+    raiz.querySelector('#painel-curvaa').hidden = nome !== 'curvaa';
     if (nome === 'rupturas') montarRupturas(raiz.querySelector('#painel-rupturas'));
+    if (nome === 'curvaa') montarCurvaA(raiz.querySelector('#painel-curvaa'));
   }
   for (const b of raiz.querySelectorAll('#abas .aba')) {
     b.addEventListener('click', () => mostrarAba(b.dataset.aba));
