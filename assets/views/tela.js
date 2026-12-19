@@ -1,6 +1,7 @@
 // Pedidos de transferência: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261219c';
-import * as ui from '../ui.js?v=20261219c';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261219b';
+import * as ui from '../ui.js?v=20261219b';
+import { montar as montarRupturas } from './rupturas.js?v=20261219b';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -52,6 +53,7 @@ export async function render(raiz, ctx) {
   raiz.innerHTML = `
     <div class="abas" id="abas">
       <button type="button" class="aba aba-ativa" data-aba="pedidos">Pedidos</button>
+      <button type="button" class="aba" data-aba="rupturas">Maiores QTD's Rupturas</button>
       <button type="button" class="aba" data-aba="novo" id="aba-novo" hidden>Novo Pedido</button>
     </div>
     <div id="painel-pedidos">
@@ -88,9 +90,13 @@ export async function render(raiz, ctx) {
 
     <div id="lista"></div>
     </div>
-    <div id="painel-novo" hidden></div>`;
+    <div id="painel-novo" hidden></div>
+    <div id="painel-rupturas" hidden></div>`;
 
   const lista = raiz.querySelector('#lista');
+
+  // Relatório de rupturas carrega em segundo plano ao abrir a tela e atualiza a cada clique na aba.
+  montarRupturas(raiz.querySelector('#painel-rupturas'));
 
   function mostrarAba(nome) {
     for (const b of raiz.querySelectorAll('#abas .aba')) {
@@ -98,6 +104,8 @@ export async function render(raiz, ctx) {
     }
     raiz.querySelector('#painel-pedidos').hidden = nome !== 'pedidos';
     raiz.querySelector('#painel-novo').hidden = nome !== 'novo';
+    raiz.querySelector('#painel-rupturas').hidden = nome !== 'rupturas';
+    if (nome === 'rupturas') montarRupturas(raiz.querySelector('#painel-rupturas'));
   }
   for (const b of raiz.querySelectorAll('#abas .aba')) {
     b.addEventListener('click', () => mostrarAba(b.dataset.aba));

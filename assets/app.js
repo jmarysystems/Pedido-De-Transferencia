@@ -1,10 +1,9 @@
-// Shell: login, layout e rotas (Dashboard, Pedido de Transferência e Maiores QTD's Rupturas).
-import { sb, sair, sessao, meuPerfil, entrar, minhasPermissoes } from './api.js?v=20261219c';
-import { SISTEMA } from './config.js?v=20261219c';
-import * as ui from './ui.js?v=20261219c';
-import * as dashboard from './views/dashboard.js?v=20261219c';
-import * as tela from './views/tela.js?v=20261219c';
-import { montar as montarRupturas } from './views/rupturas.js?v=20261219c';
+// Shell: login, layout e rotas (Dashboard e Pedido de Transferência).
+import { sb, sair, sessao, meuPerfil, entrar, minhasPermissoes } from './api.js?v=20261219b';
+import { SISTEMA } from './config.js?v=20261219b';
+import * as ui from './ui.js?v=20261219b';
+import * as dashboard from './views/dashboard.js?v=20261219b';
+import * as tela from './views/tela.js?v=20261219b';
 
 const app = document.getElementById('app');
 let perfil = null;
@@ -60,7 +59,6 @@ function iniciarApp() {
         <nav>
           <a class="nav-item" href="#/dashboard"><span class="icone">▦</span>Dashboard</a>
           <a class="nav-item" href="#/pedidos"><span class="icone">☰</span>Pedido de Transferência</a>
-          <a class="nav-item" href="#/rupturas" target="_blank" rel="noopener"><span class="icone">⚠</span>Maiores QTD's Rupturas</a>
         </nav>
         <div class="sidebar-rodape">
           <div class="quem">${ui.esc(perfil.nome)}</div>
@@ -117,14 +115,6 @@ async function navegar() {
 
   try {
     if (segmento === 'pedidos') return await tela.render(raiz, ctx);
-    if (segmento === 'rupturas') {
-      // Aberto em outra aba do navegador pelo menu lateral; carrega e atualiza do Supabase a cada abertura.
-      ctx.setTitulo("Maiores QTD's Rupturas");
-      raiz.innerHTML = '';
-      const painel = document.createElement('div');
-      raiz.appendChild(painel);
-      return await montarRupturas(painel);
-    }
     return await dashboard.render(raiz, ctx);
   } catch (erro) {
     raiz.innerHTML = `<div class="cartao"><h2>Não foi possível carregar</h2>
