@@ -1,7 +1,7 @@
 // Aba "Maiores QTD's Rupturas": top 100 de maior estoque de uma loja que estão em ruptura em outra loja.
 // Dados vêm da função relatorio_maiores_rupturas (já exclui HORTIFRUTI, ARMARINHO, LOJA e PADARIA PRODUCAO).
-import { rpc } from '../api.js?v=20261219b';
-import * as ui from '../ui.js?v=20261219b';
+import { rpc } from '../api.js?v=20261219c';
+import * as ui from '../ui.js?v=20261219c';
 
 const LOJAS = ['LOJA 01 - JERUSALEM', 'LOJA 02 - SANTANA', 'LOJA 03 - FLUMINENSE', 'LOJA 04 - ARACAPÉ'];
 const CURTO = ['LOJA 01', 'LOJA 02', 'LOJA 03', 'LOJA 04'];
